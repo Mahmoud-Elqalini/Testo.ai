@@ -1,13 +1,13 @@
 'use client'
 
 import Image from 'next/image'
-import { ArrowRight, ArrowUpLeft, ArrowUpRight, BookOpen, Search, Star, X } from 'lucide-react'
+import { ArrowRight, BookOpen, Search, Star, X } from 'lucide-react'
 import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useTranslation } from '@/lib/i18n/use-translation'
 import { searchCourses, type CourseSearchResult } from '@/lib/search/course-search'
 
 type CourseSearchProps = {
-  isDrawerOpen: boolean
+  isNavigationOpen: boolean
   onSearchOpen: () => void
   onSelect?: (result: CourseSearchResult) => void
 }
@@ -47,26 +47,22 @@ function highlightMatch(value: string, query: string) {
   return <>{value.slice(0, start)}<mark>{value.slice(start, end)}</mark>{value.slice(end)}</>
 }
 
-export function CourseSearch({ isDrawerOpen, onSearchOpen, onSelect }: CourseSearchProps) {
-  const { language, t } = useTranslation()
+export function CourseSearch({ isNavigationOpen, onSearchOpen, onSelect }: CourseSearchProps) {
+  const { t } = useTranslation()
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<CourseSearchResult[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
   const [panelOpen, setPanelOpen] = useState(false)
-  const [desktopFocused, setDesktopFocused] = useState(false)
-  const [mobileOpen, setMobileOpen] = useState(false)
   const [retryCount, setRetryCount] = useState(0)
   const [toast, setToast] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const desktopInputRef = useRef<HTMLInputElement>(null)
-  const mobileInputRef = useRef<HTMLInputElement>(null)
-  const mobileTriggerRef = useRef<HTMLButtonElement>(null)
-  const previousMobileOpen = useRef(false)
+  const searchButtonRef = useRef<HTMLButtonElement>(null)
   const listboxId = useId()
   const queryIsSearchable = [...query.trim()].length >= 2
-  const panelVisible = panelOpen && !isDrawerOpen
+  const panelVisible = panelOpen && !isNavigationOpen
   const activeOptionId = activeIndex >= 0 ? `${listboxId}-option-${activeIndex}` : undefined
   const localizedResults = results.length === 1
     ? t('courseSearch.resultCountOne').replace('{count}', '1')
@@ -74,7 +70,6 @@ export function CourseSearch({ isDrawerOpen, onSearchOpen, onSelect }: CourseSea
 
   const closePanel = useCallback(() => {
     setPanelOpen(false)
-    setMobileOpen(false)
     setActiveIndex(-1)
     setLoading(false)
   }, [])
@@ -97,32 +92,36 @@ export function CourseSearch({ isDrawerOpen, onSearchOpen, onSelect }: CourseSea
 
   const focusSearch = useCallback(() => {
     onSearchOpen()
-    if (window.matchMedia('(min-width: 64rem)').matches) {
-      openPanel()
-      desktopInputRef.current?.focus()
-    } else {
-      setMobileOpen(true)
-      openPanel()
-    }
+    openPanel()
   }, [onSearchOpen, openPanel])
 
   useEffect(() => {
-    if (mobileOpen) mobileInputRef.current?.focus()
-    else if (previousMobileOpen.current && !isDrawerOpen) mobileTriggerRef.current?.focus()
-    previousMobileOpen.current = mobileOpen
-  }, [mobileOpen, isDrawerOpen])
+    if (panelVisible) desktopInputRef.current?.focus()
+  }, [panelVisible])
 
   useEffect(() => {
-    if (!isDrawerOpen) return
+    if (!panelVisible) return
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      closePanel()
+      searchButtonRef.current?.focus()
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [panelVisible, closePanel])
+
+  useEffect(() => {
+    if (!isNavigationOpen) return
     const closeTimer = window.setTimeout(closePanel, 0)
     return () => window.clearTimeout(closeTimer)
-  }, [isDrawerOpen, closePanel])
+  }, [isNavigationOpen, closePanel])
 
   useEffect(() => {
     const onShortcut = (event: KeyboardEvent) => {
       if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return
       const target = event.target
-      if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return
+      if (target instanceof HTMLElement && (target.isContentEditable || target.closest('[role="textbox"]') || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return
       event.preventDefault()
       focusSearch()
     }
@@ -132,11 +131,13 @@ export function CourseSearch({ isDrawerOpen, onSearchOpen, onSelect }: CourseSea
 
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) closePanel()
+      if (panelVisible && rootRef.current && !rootRef.current.contains(event.target as Node)) {
+        closePanel()
+      }
     }
     document.addEventListener('pointerdown', onPointerDown)
     return () => document.removeEventListener('pointerdown', onPointerDown)
-  }, [closePanel])
+  }, [panelVisible, closePanel])
 
   useEffect(() => {
     if (!panelVisible || !queryIsSearchable) return
@@ -182,12 +183,6 @@ export function CourseSearch({ isDrawerOpen, onSearchOpen, onSelect }: CourseSea
   }
 
   const onInputKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      if (query) updateQuery('')
-      else closePanel()
-      return
-    }
     if (event.key === 'ArrowDown') {
       if (!results.length) return
       event.preventDefault()
@@ -233,38 +228,31 @@ export function CourseSearch({ isDrawerOpen, onSearchOpen, onSelect }: CourseSea
     value: query,
     placeholder,
     onChange: (event: ChangeEvent<HTMLInputElement>) => updateQuery(event.target.value),
-    onFocus: () => { setDesktopFocused(true); openPanel() },
-    onBlur: () => setDesktopFocused(false),
+    onFocus: openPanel,
     onKeyDown: onInputKeyDown,
   }
 
   return (
     <div className="course-search" ref={rootRef}>
-      <div className="course-search-desktop">
-        <Search size={20} strokeWidth={2} aria-hidden="true" className="course-search-field-icon" />
-        <input ref={desktopInputRef} {...inputProps} aria-label={t('courseSearch.label')} />
-        {!query && !desktopFocused && <kbd aria-hidden="true">/</kbd>}
-      </div>
       <button
-        ref={mobileTriggerRef}
+        ref={searchButtonRef}
         className="course-search-trigger"
         type="button"
         aria-label={t('courseSearch.open')}
-        aria-expanded={mobileOpen}
+        aria-expanded={panelVisible}
         aria-controls={listboxId}
-        onClick={() => { onSearchOpen(); setMobileOpen(true); setPanelOpen(true) }}
+        onClick={focusSearch}
       >
         <Search size={20} strokeWidth={2} aria-hidden="true" />
       </button>
-      <div className={`course-search-mobile-overlay${mobileOpen ? ' is-open' : ''}`} aria-hidden={!mobileOpen} inert={!mobileOpen}>
-          <button className="course-search-back" type="button" aria-label={t('courseSearch.close')} onClick={closePanel}>
-            {language === 'ar' ? <ArrowUpRight size={20} strokeWidth={2} aria-hidden="true" /> : <ArrowUpLeft size={20} strokeWidth={2} aria-hidden="true" />}
-          </button>
-          <Search size={20} strokeWidth={2} aria-hidden="true" className="course-search-field-icon" />
-          <input ref={mobileInputRef} {...inputProps} aria-label={t('courseSearch.label')} />
-          {query && <button className="course-search-clear" type="button" aria-label={t('courseSearch.clear')} onClick={() => updateQuery('')}><X size={20} strokeWidth={2} aria-hidden="true" /></button>}
-      </div>
       <div className={`course-search-panel${panelVisible ? ' is-open' : ''}`} hidden={!panelVisible}>
+        <div className="course-search-input-row">
+          <Search size={20} strokeWidth={2} aria-hidden="true" className="course-search-field-icon" />
+          <input ref={desktopInputRef} {...inputProps} aria-label={t('courseSearch.label')} />
+          {query && <button className="course-search-clear" type="button" aria-label={t('courseSearch.clear')} onClick={() => updateQuery('')}><X size={20} strokeWidth={2} aria-hidden="true" /></button>}
+          <kbd className="course-search-escape-hint" aria-hidden="true">Esc</kbd>
+          <button className="course-search-close" type="button" aria-label={t('courseSearch.close')} onClick={() => { closePanel(); searchButtonRef.current?.focus() }}><X size={20} strokeWidth={2} aria-hidden="true" /></button>
+        </div>
         {!queryIsSearchable && <p className="course-search-message">{query.trim() ? t('courseSearch.minimum') : t('courseSearch.idle')}</p>}
         {queryIsSearchable && loading && <div className="course-search-skeleton" role="status" aria-label={t('courseSearch.loading')}>
           {[0, 1, 2].map((index) => <div className="course-search-skeleton-row" key={index}><i /><span><i /><i /></span></div>)}

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { signOut } from '@/lib/auth'
+import { BookOpen, FileText, UserPlus, Users } from 'lucide-react'
 import { useTranslation } from '@/lib/i18n/use-translation'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -62,13 +62,8 @@ export default function DashboardPage() {
     return () => { active = false }
   }, [router])
 
-  const handleLogout = async () => {
-    await signOut()
-    router.push('/login')
-  }
-
   if (loading) {
-    return <WorkspaceLayout active="dashboard" dashboardHref="/dashboard" dashboardMode>
+    return <WorkspaceLayout active="dashboard" dashboardMode>
       {loadError ? <div className="dashboard-load-error"><Card className="w-full max-w-md space-y-3 p-8 text-center">
         <h1 className="text-xl font-semibold">{t('dashboard.profileErrorTitle')}</h1>
         <p className="text-sm text-muted dark:text-muted">{t('dashboard.profileError')}</p>
@@ -97,22 +92,43 @@ export default function DashboardPage() {
 
   return <WorkspaceLayout
     active="dashboard"
-    dashboardHref="/dashboard"
     dashboardMode
-    userName={fullName}
-    onSignOut={() => void handleLogout()}
   >
     <main className="testo-dashboard">
-      <section className="testo-dashboard-hero">
-        <div className="testo-dashboard-hero-copy">
-          <span className="testo-dashboard-eyebrow">{t('dashboard.unifiedAccountBadge')}</span>
-          <h1>{title}</h1>
-          <p>{t('dashboard.heroDescription')}</p>
+      <section className="testo-dashboard-welcome" aria-labelledby="dashboard-welcome-title">
+        <div className="testo-dashboard-welcome-top">
+          <div className="testo-dashboard-welcome-copy">
+            <h1 id="dashboard-welcome-title">{title}</h1>
+            <p>{t('dashboard.heroDescription')}</p>
+          </div>
+          <Link href="/student/join-group" className="testo-dashboard-join-group">
+            <UserPlus size={18} strokeWidth={2} aria-hidden="true" />
+            <span>{t('dashboard.joinGroupAction')}</span>
+          </Link>
         </div>
-        <div className="testo-dashboard-actions">
-          <Link href="/admin/exams/create" className="testo-dashboard-action testo-dashboard-action-light"><WorkspaceIcon name="exams" />{t('dashboard.createExam')}</Link>
-          <Link href="/admin/groups" className="testo-dashboard-action testo-dashboard-action-outline"><WorkspaceIcon name="groups" />{t('dashboard.createGroup')}</Link>
-          <Link href="/student/join-group" className="testo-dashboard-action testo-dashboard-action-outline"><WorkspaceIcon name="groups" />{t('dashboard.joinGroup')}</Link>
+        <div className="testo-dashboard-create-grid">
+          <button className="testo-dashboard-create-card is-soon" type="button" disabled>
+            <span className="testo-dashboard-create-icon"><BookOpen size={22} strokeWidth={2} aria-hidden="true" /></span>
+            <span className="testo-dashboard-create-copy">
+              <strong>{t('dashboard.createCourseAction')}</strong>
+              <span>{t('dashboard.createCourseDescription')}</span>
+            </span>
+            <small>{t('nav.soon')}</small>
+          </button>
+          <Link href="/admin/exams/create" className="testo-dashboard-create-card is-primary">
+            <span className="testo-dashboard-create-icon"><FileText size={22} strokeWidth={2} aria-hidden="true" /></span>
+            <span className="testo-dashboard-create-copy">
+              <strong>{t('dashboard.createExamAction')}</strong>
+              <span>{t('dashboard.createExamCardDescription')}</span>
+            </span>
+          </Link>
+          <Link href="/admin/groups" className="testo-dashboard-create-card is-neutral">
+            <span className="testo-dashboard-create-icon"><Users size={22} strokeWidth={2} aria-hidden="true" /></span>
+            <span className="testo-dashboard-create-copy">
+              <strong>{t('dashboard.createGroupAction')}</strong>
+              <span>{t('dashboard.createGroupCardDescription')}</span>
+            </span>
+          </Link>
         </div>
       </section>
 

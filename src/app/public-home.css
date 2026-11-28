@@ -504,3 +504,123 @@ html[dir="rtl"] .manjam-hero-art { transform:translateX(15%); }
   .manjam-hero-actions .manjam-button { padding-inline:1rem; }
   .manjam-float-tag { font-size:.75rem;padding-inline:.625rem; }
 }
+
+/* Authenticated header, kept isolated from public and exam-room headers. */
+.global-app-shell.has-app-header { --manjam-auth-header-height:4.875rem; }
+.manjam-app-header { display:flex;height:var(--manjam-auth-header-height);min-height:var(--manjam-auth-header-height);justify-content:flex-start;gap:.5rem; }
+.manjam-public-header.manjam-app-header { --dashboard-content-gutter:clamp(20px,3vw,48px);--dashboard-content-offset:max(0px,calc((100% - 1480px)/2));padding-inline:calc(var(--dashboard-content-offset) + var(--dashboard-content-gutter));padding-inline-start:calc(var(--dashboard-content-offset) + var(--dashboard-content-gutter) - .75rem); }
+.manjam-app-header-start { display:flex;min-width:0;flex:0 0 auto;align-items:center;gap:.5rem; }
+.manjam-app-header-divider { width:1px;height:1.75rem;flex:0 0 1px;background:var(--manjam-border); }
+.manjam-app-brand { display:inline-flex;min-width:0;align-items:center;gap:.625rem;text-decoration:none; }
+.manjam-app-wordmark { display:block;width:5.5rem;flex:0 0 5.5rem;direction:ltr; }
+.manjam-app-wordmark.is-en { width:6.5rem;flex-basis:6.5rem; }
+.manjam-app-wordmark img { position:static!important;display:block;width:100%!important;max-width:100%!important;height:auto!important; }
+.manjam-app-brand-symbol { display:block;width:2.5rem;height:3.25rem;flex:0 0 2.5rem; }
+.manjam-app-brand-symbol img { display:block;width:2.5rem;height:3.25rem; }
+.manjam-app-header .course-search { width:auto;flex:0 0 auto;margin-inline-start:auto; }
+.manjam-app-header .course-search-panel { position:fixed;top:calc(var(--manjam-auth-header-height) + .5rem);left:0;right:0;z-index:130;width:min(27.5rem,calc(100vw - 2rem));max-height:var(--shell-search-panel-max-height);margin-inline:auto;transform:none;overflow-y:auto;border-radius:18px;background:var(--surface);border-color:var(--border); }
+.manjam-app-header .course-search-trigger { display:grid;width:2.75rem;min-width:2.75rem;height:2.75rem;min-height:2.75rem;border-color:var(--manjam-border);border-radius:var(--radius-full);background:transparent;color:var(--manjam-text-muted); }
+.manjam-app-header .course-search-trigger:hover { border-color:var(--manjam-home-gold);background:var(--manjam-surface-raised);color:var(--manjam-home-gold-text); }
+.manjam-app-header .course-search-trigger:focus-visible { outline:var(--shell-focus-width) solid var(--manjam-home-gold);outline-offset:var(--shell-focus-offset); }
+.manjam-app-header-end { display:flex;min-width:0;flex:0 0 auto;align-items:center;gap:var(--shell-section-gap); }
+.manjam-app-header .dashboard-menu-toggle { width:2.75rem;min-width:2.75rem;height:2.75rem;min-height:2.75rem;border:0;border-radius:var(--radius-md);background:transparent;color:var(--manjam-text); }
+.manjam-app-header .dashboard-menu-toggle:hover { background:var(--manjam-surface-raised); }
+.manjam-app-header-divider { align-self:center; }
+.manjam-app-header .dashboard-menu-toggle:focus-visible,.manjam-app-header-end :is(button,a):focus-visible { outline:var(--shell-focus-width) solid var(--focus-ring);outline-offset:var(--shell-focus-offset); }
+.manjam-app-header .testo-preference-controls { gap:.75rem; }
+.manjam-public-header.manjam-app-header { backdrop-filter:none;-webkit-backdrop-filter:none; }
+.manjam-public-header.manjam-app-header .testo-preference-language,
+.manjam-public-header.manjam-app-header .testo-preference-theme,
+.dashboard-drawer .manjam-app-drawer-preferences .testo-preference-language,
+.dashboard-drawer .manjam-app-drawer-preferences .testo-preference-theme { width:auto;min-width:0;height:2.75rem;min-height:2.75rem;padding-inline:1.125rem;border:1px solid var(--manjam-border);border-radius:var(--radius-full);background:transparent;color:var(--manjam-text);font-size:.875rem;font-weight:700;justify-content:center; }
+.manjam-public-header.manjam-app-header .testo-preference-language:hover,
+.manjam-public-header.manjam-app-header .testo-preference-theme:hover,
+.dashboard-drawer .manjam-app-drawer-preferences .testo-preference-language:hover,
+.dashboard-drawer .manjam-app-drawer-preferences .testo-preference-theme:hover { border-color:var(--manjam-home-gold);background:var(--manjam-surface-raised);color:var(--manjam-home-gold-text); }
+.manjam-public-header.manjam-app-header .testo-preference-theme.is-icon-only,
+.dashboard-drawer .manjam-app-drawer-preferences .testo-preference-theme.is-icon-only { display:grid;width:2.75rem;min-width:2.75rem;height:2.75rem;min-height:2.75rem;padding:0;place-items:center;border:1px solid var(--manjam-border);border-radius:var(--radius-full);background:transparent;color:var(--manjam-text); }
+.manjam-public-header.manjam-app-header .testo-preference-theme.is-icon-only:hover,
+.dashboard-drawer .manjam-app-drawer-preferences .testo-preference-theme.is-icon-only:hover { border-color:var(--manjam-home-gold);background:var(--manjam-surface-raised);color:var(--manjam-home-gold-text); }
+.manjam-app-header .course-search-escape-hint { display:none; }
+.manjam-app-header .course-search-message { padding:.625rem .875rem;background:var(--surface);font-size:.8125rem;line-height:1.45; }
+.manjam-app-header .course-search-escape-hint { align-items:center;justify-content:center;min-width:2rem;height:1.5rem;padding-inline:.375rem;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--muted);font:inherit;font-size:.6875rem; }
+.dark .manjam-app-header .course-search-panel { background:var(--surface);border-color:var(--border); }
+@supports ((backdrop-filter: blur(18px)) or (-webkit-backdrop-filter: blur(18px))) {
+  .manjam-app-header .course-search-panel { background:var(--shell-search-glass-bg);border-color:var(--shell-search-glass-border);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%); }
+  .dark .manjam-app-header .course-search-panel { background:var(--shell-search-glass-bg);border-color:var(--shell-search-glass-border); }
+}
+.manjam-notifications-placeholder,.manjam-account-trigger { display:grid;width:2.875rem;min-width:2.875rem;height:2.875rem;min-height:2.875rem;place-items:center;border:1px solid var(--manjam-border);border-radius:var(--radius-full);background:var(--manjam-surface);color:var(--manjam-text); }
+.manjam-notifications-placeholder { color:var(--manjam-home-gold-text); }
+.manjam-account-menu-wrap { position:relative; }
+.manjam-account-trigger { position:relative;overflow:hidden;padding:0;color:var(--manjam-home-gold-text);font:inherit;font-weight:800;cursor:pointer; }
+.manjam-account-trigger:hover { background:var(--manjam-surface-raised); }
+.manjam-account-trigger img { object-fit:cover; }
+.manjam-account-menu { position:absolute;inset-block-start:calc(100% + .5rem);inset-inline-end:0;z-index:130;width:min(18rem,calc(100vw - 1rem));padding:.5rem;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--surface);box-shadow:var(--shadow-md); }
+.manjam-account-menu[hidden] { display:none!important; }
+.manjam-account-menu-header { display:flex;min-width:0;align-items:center;gap:.75rem;padding:.625rem .5rem .875rem;border-block-end:1px solid var(--border); }
+.manjam-account-menu-avatar { position:relative;display:grid;width:2.75rem;height:2.75rem;flex:0 0 2.75rem;place-items:center;overflow:hidden;border:1px solid var(--border);border-radius:var(--radius-full);background:var(--primary-soft);color:var(--primary-text);font-weight:800; }
+.manjam-account-menu-avatar img { object-fit:cover; }
+.manjam-account-menu-details { display:grid;min-width:0;flex:1;gap:.1875rem; }
+.manjam-account-menu-details strong,.manjam-account-menu-details>span { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.manjam-account-menu-details strong { color:var(--text);font-size:.875rem;font-weight:700; }
+.manjam-account-menu-details>span { color:var(--muted);font-size:.75rem; }
+.manjam-account-menu-items { display:grid;gap:.125rem;padding-block-start:.375rem; }
+.manjam-account-menu-items button { display:flex;width:100%;height:2.75rem;min-height:2.75rem;align-items:center;gap:.625rem;padding-inline:.625rem;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--text);font:inherit;font-size:.875rem;text-align:start;cursor:pointer; }
+.manjam-account-menu-items button>svg { flex:0 0 auto;color:var(--muted); }
+.manjam-account-menu-items button>span { min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.manjam-account-menu-items button small { flex:0 0 auto;padding-inline:.5rem;border-radius:var(--radius-full);background:var(--neutral-chip-bg);color:var(--neutral-chip-text);font-size:.6875rem;font-weight:600; }
+.manjam-account-menu-items button.is-coming-soon { color:var(--muted);cursor:default; }
+.manjam-account-menu-items button.is-coming-soon>svg { color:var(--shell-icon-color); }
+.manjam-account-menu-divider { height:1px;margin-block:.25rem;background:var(--border); }
+.manjam-account-menu-items button.is-logout { color:var(--danger-text); }
+.manjam-account-menu-items button.is-logout>svg { color:var(--danger-text); }
+.manjam-account-menu-items button.is-logout:hover { background:var(--danger-soft); }
+.manjam-account-menu-items button.is-coming-soon:focus-visible,.manjam-account-menu-items button.is-logout:focus-visible { outline:var(--shell-focus-width) solid var(--focus-ring);outline-offset:var(--shell-focus-offset); }
+
+.manjam-authenticated-footer { margin-block-start:auto;border-block-start:1px solid var(--border);background:var(--surface);color:var(--text); }
+.manjam-authenticated-footer .manjam-logo-light { display:block!important; }
+.manjam-authenticated-footer .manjam-logo-dark { display:none!important; }
+.dark .manjam-authenticated-footer .manjam-logo-light { display:none!important; }
+.dark .manjam-authenticated-footer .manjam-logo-dark { display:block!important; }
+.manjam-authenticated-footer .manjam-footer-main { grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);align-items:center; }
+.manjam-authenticated-footer-brand { display:inline-flex;width:max-content;max-width:100%;align-items:center; }
+.manjam-authenticated-footer-brand img { display:block;width:9rem;height:auto; }
+.manjam-authenticated-footer .manjam-footer-group h2 { margin:.3125rem 0 .875rem;color:var(--text);font-size:.875rem; }
+.manjam-authenticated-footer .manjam-footer-group nav { display:flex;flex-wrap:wrap;gap:.75rem 1rem; }
+.manjam-authenticated-footer .manjam-footer-group nav a { color:var(--primary-text);text-decoration:none; }
+.manjam-authenticated-footer .manjam-footer-group nav a:hover { text-decoration:underline; }
+.manjam-authenticated-footer .manjam-footer-bottom { justify-content:flex-start;border-block-start:1px solid var(--border);color:var(--muted); }
+
+@media (min-width:40.001rem) and (max-width:64rem) {
+  .manjam-app-header { padding-inline:var(--shell-header-gutter); }
+}
+@media (max-width:40rem) {
+  .manjam-public-header.manjam-app-header { padding-inline:14px;padding-inline-start:2px; }
+  .manjam-app-header { gap:.375rem; }
+  .manjam-app-header-start { gap:.375rem; }
+  .manjam-app-header-end { gap:.375rem; }
+  .manjam-app-wordmark { width:4.75rem;flex-basis:4.75rem; }
+  .manjam-app-wordmark.is-en { width:4.25rem;flex-basis:4.25rem; }
+  .manjam-app-brand-symbol,.manjam-app-brand-symbol img { width:2rem;height:2.625rem;flex-basis:2rem; }
+  .manjam-app-header-end>.testo-preference-controls { display:none; }
+  .manjam-app-drawer-preferences { display:block;padding-block-start:var(--shell-section-gap);border-block-start:1px solid var(--border); }
+  .manjam-app-drawer-preferences .testo-preference-controls { justify-content:flex-start;gap:.5rem; }
+  .manjam-app-drawer-preferences .testo-preference-language,.manjam-app-drawer-preferences .testo-preference-theme { display:inline-flex; }
+  .manjam-authenticated-footer .manjam-footer-main { grid-template-columns:minmax(0,1fr);gap:1rem; }
+  .manjam-authenticated-footer .manjam-footer-brand { grid-column:auto; }
+  .manjam-authenticated-footer-brand img { width:7rem; }
+  .manjam-authenticated-footer .manjam-footer-group nav { gap:.5rem .875rem; }
+}
+@media (max-width:22.5rem) {
+  .manjam-app-header { gap:.25rem;padding-inline:.5rem; }
+  .manjam-app-header-start,.manjam-app-header-end { gap:.25rem; }
+  .manjam-app-wordmark { width:4.25rem;flex-basis:4.25rem; }
+  .manjam-app-wordmark.is-en { width:3.75rem;flex-basis:3.75rem; }
+  .manjam-app-brand-symbol,.manjam-app-brand-symbol img { width:1.75rem;height:2.28rem;flex-basis:1.75rem; }
+  .manjam-notifications-placeholder,.manjam-account-trigger { width:2.25rem;min-width:2.25rem;height:2.25rem;min-height:2.25rem; }
+}
+
+@media (min-width:64rem) {
+  .manjam-app-header .course-search-close { display:none; }
+  .manjam-app-header .course-search-escape-hint { display:inline-flex; }
+}

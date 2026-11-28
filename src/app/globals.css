@@ -71,6 +71,8 @@
   --shell-search-row-height: 3.5rem;
   --shell-search-thumbnail-size: 2.5rem;
   --shell-search-panel-max-height: 70vh;
+  --shell-search-glass-bg: rgba(255,255,255,.72);
+  --shell-search-glass-border: rgba(23,26,51,.12);
   --shell-nav-row-height: 2.75rem;
   --shell-active-bar-width: 0.1875rem;
   --shell-avatar-size: 2.5rem;
@@ -143,6 +145,8 @@
   --exam-muted: #A3B0AA;
   --exam-line: #37443F;
   --shell-icon-color: var(--subtle);
+  --shell-search-glass-bg: rgba(23,26,51,.68);
+  --shell-search-glass-border: rgba(255,255,255,.18);
   --manjam-bg: #0E1020;
   --manjam-surface: #171A33;
   --manjam-surface-raised: #1F2347;
