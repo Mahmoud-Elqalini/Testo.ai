@@ -27,11 +27,11 @@ function validationError(message: string): TestoError {
 }
 
 function validateExamInput(input: CreateExamInput | UpdateExamInput): string | null {
-  if ('title' in input && (typeof input.title !== 'string' || !sanitizeText(input.title).trim())) {
+  if ('title' in input && (typeof input.title !== 'string' || !sanitizeText(input.title).trim() || [...sanitizeText(input.title).trim()].length > 200)) {
     return 'Exam title is required.'
   }
 
-  if ('description' in input && typeof input.description !== 'string') {
+  if ('description' in input && (typeof input.description !== 'string' || [...sanitizeText(input.description)].length > 10000)) {
     return 'Exam description must be text.'
   }
 

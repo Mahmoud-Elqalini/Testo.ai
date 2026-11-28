@@ -81,7 +81,7 @@ export function ExamForm({ examId }: { examId?: string }) {
     setSaving(false)
 
     if (result.error || !result.data) {
-      setError(result.error?.code === 'validation_error' ? result.error.message : t('admin.exams.saveError'))
+      setError(result.error?.code === 'limit_exceeded' ? t('admin.exams.limitReached') : t('admin.exams.saveError'))
       return
     }
 
@@ -132,7 +132,7 @@ export function ExamForm({ examId }: { examId?: string }) {
             className="min-h-28 w-full rounded-md border border-border bg-transparent px-3 py-2 text-sm dark:border-border"
             value={description}
             onChange={(event) => setDescription(event.target.value)}
-            maxLength={2000}
+            maxLength={10000}
             rows={4}
             disabled={contentLocked}
           />

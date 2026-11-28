@@ -13,7 +13,7 @@ export default function EssayQuestion({ value, onChange, onBlur, disabled, quest
   const id = `essay-${questionId}`
   return <div className="space-y-2">
     <label htmlFor={id} className="sr-only">{t('student.exam.essayLabel')}</label>
-    <textarea id={id} value={value} onChange={(event) => onChange(event.target.value)} onBlur={(event) => onBlur(event.currentTarget.value)} disabled={disabled} rows={7} maxLength={20000} className="w-full resize-y rounded-md border border-border bg-transparent p-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-60 dark:border-border" />
+    <textarea id={id} value={value} onChange={(event) => onChange(event.target.value)} onBlur={(event) => onBlur(event.currentTarget.value)} disabled={disabled} rows={7} maxLength={10000} className="w-full resize-y rounded-md border border-border bg-transparent p-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-60 dark:border-border" />
     <p className="text-end text-xs text-muted dark:text-muted">{value.length}/20000</p>
   </div>
 }

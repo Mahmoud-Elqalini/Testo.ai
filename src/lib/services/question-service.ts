@@ -4,6 +4,8 @@ import { sanitizeText } from '../sanitize'
 import { createClient } from '../supabase/client'
 import type { ServiceResult } from './exam-service'
 
+const MAX_QUESTIONS_PER_EXAM = 200
+
 export interface McqChoiceInput extends McqChoice {
   isCorrect: boolean
 }
@@ -33,18 +35,22 @@ function invalidQuestion(message: string): PrepareQuestionResult {
   return { value: null, error: validationError(message) }
 }
 
+function characterLength(value: string): number {
+  return [...value].length
+}
+
 function prepareQuestion(input: QuestionInput): PrepareQuestionResult {
   const text = typeof input.text === 'string' ? sanitizeText(input.text).trim() : ''
-  if (!text) return invalidQuestion('Question text is required.')
+  if (!text || characterLength(text) > 5000) return invalidQuestion('Question text is required.')
 
   const points = input.points ?? 1
-  if (!Number.isFinite(points) || points <= 0) {
+  if (!Number.isFinite(points) || points <= 0 || points > 1000) {
     return invalidQuestion('Question points must be greater than zero.')
   }
 
   if (input.type === 'mcq') {
     const choices = input.choices ?? []
-    if (choices.length < 2) {
+    if (choices.length < 2 || choices.length > 10) {
       return invalidQuestion('An MCQ requires at least two choices.')
     }
 
@@ -117,14 +123,17 @@ export async function createQuestion(
 
   try {
     const client = createClient()
-    const { data: lastQuestion, error: orderError } = await client
+    const { data: lastQuestion, error: orderError, count: questionCount } = await client
       .from('questions')
-      .select('order')
+      .select('order', { count: 'exact' })
       .eq('exam_id', examId)
       .order('order', { ascending: false })
       .limit(1)
       .maybeSingle()
     if (orderError) throw orderError
+    if (questionCount !== null && questionCount >= MAX_QUESTIONS_PER_EXAM) {
+      return { data: null, error: { code: 'limit_exceeded', message: 'Question limit reached.' } }
+    }
 
     const { data, error } = await client
       .from('questions')

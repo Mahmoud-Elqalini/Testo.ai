@@ -88,7 +88,7 @@ export function QuestionForm({
             className="min-h-24 w-full rounded-md border border-border bg-transparent px-3 py-2 text-sm dark:border-border"
             value={questionText}
             onChange={(event) => onQuestionTextChange(event.target.value)}
-            maxLength={10_000}
+            maxLength={5000}
             required
           />
         </div>
@@ -100,6 +100,7 @@ export function QuestionForm({
           value={points}
           onChange={(event) => onPointsChange(event.target.value)}
           min={0.01}
+          max={1000}
           step="any"
           required
         />
@@ -135,7 +136,7 @@ export function QuestionForm({
                 </Button>
               </div>
             ))}
-            <Button type="button" variant="secondary" onClick={onAddChoice}>
+            <Button type="button" variant="secondary" disabled={choices.length >= 10} onClick={onAddChoice}>
               {t('admin.questions.addChoice')}
             </Button>
           </fieldset>

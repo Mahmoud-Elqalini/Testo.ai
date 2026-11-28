@@ -112,7 +112,9 @@ export function QuestionEditor({ examId }: { examId: string }) {
     setSaving(false)
 
     if (result.error) {
-      setError(result.error.code === 'validation_error' ? t('admin.questions.validation') : t('admin.questions.error'))
+      setError(result.error.code === 'limit_exceeded'
+        ? t('admin.questions.limitReached')
+        : result.error.code === 'validation_error' ? t('admin.questions.validation') : t('admin.questions.error'))
       return
     }
 
@@ -156,7 +158,7 @@ export function QuestionEditor({ examId }: { examId: string }) {
         onPointsChange={setPoints}
         onChoicesChange={setChoices}
         onReferencesChange={setReferences}
-        onAddChoice={() => setChoices((current) => [...current, emptyChoice()])}
+        onAddChoice={() => setChoices((current) => current.length < 10 ? [...current, emptyChoice()] : current)}
         onAddReference={() => setReferences((current) => [...current, emptyReference()])}
         onSubmit={(event) => void handleSubmit(event)}
         onCancel={resetForm}

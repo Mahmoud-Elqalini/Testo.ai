@@ -19,6 +19,10 @@
     "passwordUpdated": "Password updated successfully!",
     "registerSuccess": "Account created! Check your email to confirm.",
     "loginButton": "Sign In",
+    "emailRequired": "Enter your email address.",
+    "passwordRequired": "Enter your password.",
+    "invalidEmail": "Enter a valid email address.",
+    "invalidCredentials": "Email or password is incorrect. Please try again.",
     "registerButton": "Create Account",
     "secureContextRequired": "For secure authentication, open Manjam over HTTPS (or localhost) in a browser with Web Crypto support.",
     "resetButton": "Send Reset Link",
@@ -235,6 +239,7 @@
       "saved": "Exam saved.",
       "created": "Exam created. Add questions before publishing.",
       "saveError": "We couldn't save the exam.",
+      "limitReached": "This exam has reached its question limit.",
       "required": "Please complete the required fields.",
       "manageQuestions": "Questions"
     },
@@ -264,7 +269,8 @@
       "saved": "Question saved.",
       "deleteConfirm": "Delete this question? This cannot be undone.",
       "validation": "Check the question text, points, choices, and reference answers.",
-      "error": "We couldn't save the question."
+      "error": "We couldn't save the question.",
+      "limitReached": "This exam has reached its question limit."
     },
     "publish": {
       "title": "Publish exam?",

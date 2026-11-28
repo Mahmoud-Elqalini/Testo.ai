@@ -1,6 +1,7 @@
 export type ErrorCode = 
   | 'access_denied'
   | 'validation_error'
+  | 'limit_exceeded'
   | 'internal_error'
   | 'network_error'
   | 'unknown_error';
@@ -59,6 +60,13 @@ export function normalizeError(error: unknown): TestoError {
   // 2. Handle Supabase standard Postgres/PostgREST errors (e.g. RLS violations)
   if (error && typeof error === 'object' && 'code' in error) {
     const pgError = error as { code: string; message: string; details?: string };
+
+    if (pgError.code === 'P2401') {
+      return { code: 'limit_exceeded', message: 'A configured resource limit was reached.', originalError: error }
+    }
+    if (pgError.code === '23514') {
+      return { code: 'validation_error', message: 'The submitted data does not meet the required constraints.', originalError: error }
+    }
     
     // RLS violations or insufficient privileges
     if (pgError.code === '42501' || pgError.code === 'insufficient_privilege') {
@@ -109,6 +117,7 @@ export function normalizeError(error: unknown): TestoError {
 const validErrorCodes: ErrorCode[] = [
   'access_denied',
   'validation_error',
+  'limit_exceeded',
   'internal_error',
   'network_error',
   'unknown_error',
