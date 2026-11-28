@@ -1,80 +1,46 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useActionState } from 'react'
 import Link from 'next/link'
-import { SecureAuthContextError, signIn } from '@/lib/auth'
 import { useTranslation } from '@/lib/i18n/use-translation'
-import { normalizeError } from '@/lib/errors'
 import { Button } from '@/components/ui/button'
 import { FormField } from '@/components/ui/form-field'
 import { AuthLayout } from '@/components/auth/AuthLayout'
+import { loginAction, type LoginState } from './actions'
 
 export default function LoginPage() {
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [hydrated, setHydrated] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  
-  const router = useRouter()
+  const initialState: LoginState = { errorKey: null, email: '' }
+  const [state, formAction, pending] = useActionState(loginAction, initialState)
   const { t } = useTranslation()
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setHydrated(true), 0)
-    return () => window.clearTimeout(timer)
-  }, [])
-
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setLoading(true)
-    setError(null)
-    
-    try {
-      const { error: signInError } = await signIn(email, password)
-      if (signInError) {
-        throw signInError
-      }
-      
-      router.push('/dashboard')
-    } catch (err) {
-      setError(
-        err instanceof SecureAuthContextError
-          ? t('auth.secureContextRequired')
-          : normalizeError(err).message,
-      )
-    } finally {
-      setLoading(false)
-    }
-  }
 
   return (
     <AuthLayout title={t('auth.login')} footer={<div>{t('auth.noAccount')}<Link href="/register" className="font-semibold">{t('auth.register')}</Link></div>}>
-        <form onSubmit={handleLogin}>
+        <form action={formAction}>
           <FormField
             id="email"
+            name="email"
             type="email"
             label={t('auth.email')}
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            defaultValue={state.email}
+            autoComplete="email"
             required
           />
           <FormField
             id="password"
+            name="password"
             type="password"
             label={t('auth.password')}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="current-password"
             required
           />
-          
-          {error && <p role="alert" className="auth-message">{error}</p>}
-          
-          <Button type="submit" fullWidth loading={loading} disabled={!hydrated}>
+
+          {state.errorKey && <p role="alert" className="auth-message">{t(`auth.${state.errorKey}`)}</p>}
+
+          <Button type="submit" fullWidth loading={pending}>
             {t('auth.loginButton')}
           </Button>
         </form>
-        
+
         <div className="mt-5 flex justify-end text-sm">
           <Link href="/reset-password">
             {t('auth.forgotPassword')}
