@@ -96,8 +96,8 @@ export interface StartAttemptResponse {
 
 export interface SubmitAttemptResponse {
   attempt_id: string;
-  status: 'submitted';
-  finished_at: string;
+  status: 'submitted' | 'auto_submitted';
+  finished_at: string | null;
   already_submitted: boolean;
 }
 

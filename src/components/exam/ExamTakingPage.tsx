@@ -155,8 +155,22 @@ export default function ExamTakingPage({ attemptId, examTitle }: { attemptId: st
     setSubmitLoading(true)
     setSubmitError(false)
     const result = await submitAttempt(attemptId, sessionId)
-    if (result.error || !result.data) setSubmitError(true)
-    else setSubmitted(true)
+    if (result.error || !result.data || (result.data.status !== 'submitted' && result.data.status !== 'auto_submitted')) {
+      setSubmitError(true)
+    } else {
+      for (const timeout of pendingSaves.current.values()) window.clearTimeout(timeout)
+      pendingSaves.current.clear()
+      for (const answer of readQueuedAnswers(attemptId, sessionId)) {
+        removeQueuedAnswer(attemptId, sessionId, answer.question_id)
+      }
+      setSessionId(null)
+      setEndsAt(null)
+      setRemainingSeconds(null)
+      setData(null)
+      setAnswers({})
+      setSaveStates({})
+      setSubmitted(true)
+    }
     setSubmitLoading(false)
   }
 
