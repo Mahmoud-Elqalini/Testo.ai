@@ -73,7 +73,7 @@ export async function createAttemptFixture(options: {
   if (permissionError) throw permissionError
 
   return {
-    admin, student, examId: exam.id, questionId: question.id, essayQuestionId, attemptId: attempt.id,
+    admin, student, groupId: group.id, examId: exam.id, questionId: question.id, essayQuestionId, attemptId: attempt.id,
     async cleanup() {
       const cleanupErrors: unknown[] = []
       const runCleanupStep = async (label: string, step: () => PromiseLike<{ error?: unknown } | void> | { error?: unknown } | void) => {
