@@ -496,8 +496,9 @@ html[dir="rtl"] .manjam-hero-art { transform:translateX(15%); }
 .manjam-authenticated-footer-brand img { display:block;width:9rem;height:auto; }
 .manjam-authenticated-footer .manjam-footer-group h2 { margin:.3125rem 0 .875rem;color:var(--text);font-size:.875rem; }
 .manjam-authenticated-footer .manjam-footer-group nav { display:flex;flex-wrap:wrap;gap:.75rem 1rem; }
-.manjam-authenticated-footer .manjam-footer-group nav a { color:var(--primary-text);text-decoration:none; }
-.manjam-authenticated-footer .manjam-footer-group nav a:hover { text-decoration:underline; }
+.manjam-authenticated-footer .manjam-footer-group nav :is(a,button) { padding:0;border:0;background:transparent;color:var(--primary-text);font:inherit;text-align:start;text-decoration:none;cursor:pointer; }
+.manjam-authenticated-footer .manjam-footer-group nav :is(a,button):hover { text-decoration:underline; }
+.manjam-authenticated-footer .manjam-footer-group nav :is(a,button):focus-visible { outline:var(--shell-focus-width) solid var(--focus-ring);outline-offset:var(--shell-focus-offset); }
 .manjam-authenticated-footer .manjam-footer-bottom { justify-content:flex-start;border-block-start:1px solid var(--border);color:var(--muted); }
 
 @media (min-width:40.001rem) and (max-width:64rem) {

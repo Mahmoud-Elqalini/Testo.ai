@@ -8,9 +8,11 @@ import { SafeText } from '@/components/shared/SafeText'
 import { WorkspaceLayout } from '@/components/shared/WorkspaceLayout'
 import { useTranslation } from '@/lib/i18n/use-translation'
 import { getStudentDashboardData, type StudentDashboardAttempt, type UpcomingExam } from '@/lib/services/dashboard-service'
+import { useJoinGroupDialog } from '@/components/student/JoinGroupDialogContext'
 
 export default function StudentDashboard() {
   const { t, language } = useTranslation()
+  const { openJoinGroupDialog } = useJoinGroupDialog()
   const [attempts, setAttempts] = useState<StudentDashboardAttempt[]>([])
   const [upcoming, setUpcoming] = useState<UpcomingExam[]>([])
   const [loading, setLoading] = useState(true)
@@ -41,7 +43,7 @@ export default function StudentDashboard() {
   return <WorkspaceLayout active="dashboard"><main className="space-y-7">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div><p className="mb-2 text-[10px] font-bold tracking-[.14em] text-muted">{t('nav.dashboard').toLocaleUpperCase(language)}</p><h1 className="text-[27px] font-semibold leading-tight tracking-[-.04em] sm:text-[30px]">{t('student.exam.dashboardTitle')}</h1><p className="mt-2 text-[13px] text-muted dark:text-muted">{t('student.exam.dashboardDescription')}</p></div>
-        <Link href="/student/join-group"><Button variant="secondary">{t('dashboard.joinGroup')}</Button></Link>
+        <Button variant="secondary" onClick={(event) => openJoinGroupDialog(event.currentTarget)}>{t('dashboard.joinGroup')}</Button>
       </header>
       {!loading && !error && <>
         <section className="testo-admin-metrics" aria-label={t('student.exam.dashboardTitle')}>

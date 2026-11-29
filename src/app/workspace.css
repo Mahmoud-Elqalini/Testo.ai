@@ -234,6 +234,13 @@
 .dashboard-main { min-width:0;flex:1; }
 .dashboard-drawer-backdrop { position:fixed;inset:0;z-index:85;border:0;background:var(--shell-drawer-overlay);backdrop-filter:blur(var(--shell-drawer-blur));opacity:0;pointer-events:none;transition:opacity var(--motion-mid) ease; }
 .dashboard-drawer-backdrop.is-visible { opacity:1;pointer-events:auto; }
+.join-group-dialog-backdrop { position:fixed;inset:0;z-index:120;display:grid;place-items:center;padding:var(--join-group-dialog-viewport-margin);background:var(--shell-drawer-overlay);backdrop-filter:blur(var(--shell-drawer-blur)); }
+.join-group-dialog { container-name:join-group-dialog;container-type:inline-size;width:min(100%,var(--join-group-dialog-max-width));max-height:calc(100dvh - var(--join-group-dialog-viewport-margin) - var(--join-group-dialog-viewport-margin));overflow-y:auto;padding:var(--join-group-dialog-padding);border:1px solid var(--border);border-radius:var(--radius-dialog);background:var(--surface);color:var(--text);box-shadow:var(--shadow-token-md); }
+.join-group-dialog-close { display:grid;width:var(--join-group-dialog-close-size);height:var(--join-group-dialog-close-size);flex:0 0 var(--join-group-dialog-close-size);place-items:center;border:0;border-radius:var(--radius-token-md);background:transparent;color:var(--text);cursor:pointer; }
+.join-group-dialog-close:hover { background:var(--surface-soft); }
+.join-group-dialog-close:focus-visible { outline:var(--shell-focus-width) solid var(--focus-ring);outline-offset:var(--shell-focus-offset); }
+@media (max-width:639px) { .join-group-dialog { padding:var(--join-group-dialog-padding-mobile); } }
+@container join-group-dialog (max-width: 320px) { .join-group-dialog-actions { flex-direction:column-reverse; } .join-group-dialog-actions button { width:100%; } }
 .dashboard-drawer { position:fixed;inset-block-start:var(--manjam-auth-header-height);inset-block-end:0;inset-inline-start:0;z-index:110;display:flex;width:min(var(--shell-drawer-width),var(--shell-drawer-max-width));height:auto;flex-direction:column;gap:var(--shell-section-gap);padding:var(--shell-section-gap);overflow-y:auto;border-inline-end:var(--shell-border-width) solid var(--border);background:var(--surface);box-shadow:var(--shadow-md);transform:translateX(-105%);visibility:hidden;transition:transform var(--motion-base) ease-out,visibility var(--motion-base); }
 .dashboard-shell[dir="rtl"] .dashboard-drawer { transform:translateX(105%); }
 .dashboard-drawer.is-open,.dashboard-shell[dir="rtl"] .dashboard-drawer.is-open { transform:translateX(0);visibility:visible; }

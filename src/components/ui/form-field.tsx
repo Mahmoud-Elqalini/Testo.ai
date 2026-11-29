@@ -13,7 +13,7 @@ export const FormField = React.forwardRef<HTMLInputElement, FormFieldProps>(
       <div className={`space-y-2 ${className}`}>
         <label
           htmlFor={id}
-          className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+          className="text-sm font-medium leading-none text-text peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
         >
           {label}
         </label>

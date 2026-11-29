@@ -429,6 +429,7 @@
     },
     "joinGroup": {
       "title": "Join a group",
+      "close": "Close join group dialog",
       "description": "Enter the invitation code shared by your group admin.",
       "codeLabel": "Invitation code",
       "codePlaceholder": "Paste your code",

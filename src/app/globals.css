@@ -47,6 +47,12 @@
   --radius-token-md: 12px;
   --radius-token-lg: 16px;
   --radius-token-xl: 24px;
+  --radius-dialog: 20px;
+  --join-group-dialog-max-width: 420px;
+  --join-group-dialog-viewport-margin: 16px;
+  --join-group-dialog-padding: 30px;
+  --join-group-dialog-padding-mobile: 24px;
+  --join-group-dialog-close-size: 40px;
   --radius-token-full: 9999px;
   --shadow-token-sm: 0 1px 2px rgb(var(--shadow-color) / 0.08);
   --shadow-token-md: 0 8px 24px rgb(var(--shadow-color) / 0.12);

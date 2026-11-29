@@ -4,12 +4,14 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { Bell, BookOpen, ChevronDown, CircleHelp, Compass, FileText, LayoutDashboard, LogOut, Menu, Radio, Settings, UserRound, Users, X, type LucideIcon } from 'lucide-react'
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import type { AuthChangeEvent, Session, User } from '@supabase/supabase-js'
 import { CourseSearch } from '@/components/shared/CourseSearch'
 import { PreferenceControls } from '@/components/shared/PreferenceSwitcher'
 import { useTranslation } from '@/lib/i18n/use-translation'
 import { createClient } from '@/lib/supabase/client'
+import { JoinGroupDialog } from '@/components/student/JoinGroupDialog'
+import { JoinGroupDialogContext, useJoinGroupDialog } from '@/components/student/JoinGroupDialogContext'
 
 type Account = { fullName: string; email: string; avatarUrl: string | null }
 type NavigationIcon = 'dashboard' | 'courses' | 'explore' | 'groups' | 'exams' | 'live' | 'profile' | 'settings' | 'help' | 'logout'
@@ -78,6 +80,7 @@ function getAvatarUrl(user: User): string | null {
 
 function AuthenticatedFooter() {
   const { t } = useTranslation()
+  const { openJoinGroupDialog } = useJoinGroupDialog()
 
   return <footer className="manjam-footer manjam-authenticated-footer">
     <div className="manjam-footer-inner">
@@ -88,7 +91,7 @@ function AuthenticatedFooter() {
           <nav aria-label={t('publicHome.quickLinks')}>
             <Link href="/dashboard">{t('nav.dashboard')}</Link>
             <Link href="/admin/groups">{t('nav.groups')}</Link>
-            <Link href="/student/join-group">{t('dashboard.joinGroup')}</Link>
+            <button type="button" onClick={(event) => openJoinGroupDialog(event.currentTarget)}>{t('dashboard.joinGroup')}</button>
           </nav>
         </div>
       </div>
@@ -106,11 +109,13 @@ export function SiteNavigation({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<Account | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
+  const [joinGroupDialogOpen, setJoinGroupDialogOpen] = useState(false)
   const [expandedSections, setExpandedSections] = useState<Partial<Record<NavigationSection, boolean>>>({})
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const drawerRef = useRef<HTMLElement>(null)
   const firstDrawerLinkRef = useRef<HTMLAnchorElement>(null)
   const avatarButtonRef = useRef<HTMLButtonElement>(null)
+  const joinGroupTriggerRef = useRef<HTMLElement | null>(null)
   const accountMenuRef = useRef<HTMLDivElement>(null)
   const accountMenuItemRef = useRef<HTMLButtonElement>(null)
   const skipFocusReturn = useRef(false)
@@ -283,6 +288,22 @@ export function SiteNavigation({ children }: { children: ReactNode }) {
   const avatarInitial = account?.fullName.trim().charAt(0).toLocaleUpperCase(language)
     || t('publicHome.brandName').trim().charAt(0)
 
+  const openJoinGroupDialog = useCallback((trigger: HTMLElement) => {
+    joinGroupTriggerRef.current = trigger
+    setMenuOpen(false)
+    setAccountMenuOpen(false)
+    setJoinGroupDialogOpen(true)
+  }, [])
+  const closeJoinGroupDialog = useCallback(() => {
+    setJoinGroupDialogOpen(false)
+    window.requestAnimationFrame(() => joinGroupTriggerRef.current?.focus())
+  }, [])
+  const completeJoinGroup = useCallback(() => {
+    closeJoinGroupDialog()
+    window.dispatchEvent(new Event('manjam:groups-refresh'))
+    router.refresh()
+  }, [closeJoinGroupDialog, router])
+
   const disabledItem = (key: string, label: string, icon: NavigationIcon, active = false, subitem = false) => <li key={key}>
     <button className={`dashboard-nav-item is-disabled${active ? ' is-active' : ''}`} type="button" disabled aria-disabled="true" aria-current={active ? 'location' : undefined}>
       {!subitem && <NavigationIconView name={icon} />}<span>{label}</span><small>{t('nav.soon')}</small>
@@ -314,7 +335,7 @@ export function SiteNavigation({ children }: { children: ReactNode }) {
           <span className="manjam-app-header-divider" aria-hidden="true" />
           <AuthenticatedLogo label={t('nav.dashboard')} onClick={closeForNavigation} />
         </div>
-        <CourseSearch isNavigationOpen={menuOpen || accountMenuOpen} onSearchOpen={() => { if (menuOpen) closeForNavigation(); setAccountMenuOpen(false) }} />
+        <CourseSearch isNavigationOpen={menuOpen || accountMenuOpen || joinGroupDialogOpen} onSearchOpen={() => { if (menuOpen) closeForNavigation(); setAccountMenuOpen(false) }} />
         <div className="manjam-header-actions manjam-app-header-end">
           <PreferenceControls />
           <span className="manjam-notifications-placeholder" role="img" aria-label={t('nav.notificationsComingSoon')} title={t('nav.notificationsComingSoon')}>
@@ -409,8 +430,11 @@ export function SiteNavigation({ children }: { children: ReactNode }) {
         </aside>
       </>}
 
-      <div className="global-app-content">{children}</div>
-      {isAuthenticatedArea && !isExamRoom && <AuthenticatedFooter />}
+      <JoinGroupDialogContext.Provider value={{ openJoinGroupDialog }}>
+        <div className="global-app-content">{children}</div>
+        {isAuthenticatedArea && !isExamRoom && <AuthenticatedFooter />}
+        {joinGroupDialogOpen && <JoinGroupDialog onClose={closeJoinGroupDialog} onSuccess={completeJoinGroup} />}
+      </JoinGroupDialogContext.Provider>
     </div>
   )
 }

@@ -12,19 +12,23 @@ import { SafeText } from '@/components/shared/SafeText'
 import type { Group } from '@/lib/types'
 import { getDashboardData, type DashboardExam } from '@/lib/services/dashboard-service'
 import type { JoinedGroup } from '@/lib/services/group-service'
+import { useJoinGroupDialog } from '@/components/student/JoinGroupDialogContext'
 
 type DashboardSectionIconName = 'courses' | 'explore' | 'groups' | 'exams'
 
-function DashboardEmptyState({ icon, children, description, action }: { icon: DashboardSectionIconName; children: string; description?: string; action?: { href: string; label: string } }) {
+function DashboardEmptyState({ icon, children, description, action }: { icon: DashboardSectionIconName; children: string; description?: string; action?: { label: string; href: string } | { label: string; onClick: (trigger: HTMLElement) => void } }) {
   return <div className="testo-dashboard-empty-state">
     <WorkspaceIcon name={icon} size={20} className="testo-dashboard-section-icon" />
     <div className="testo-dashboard-empty-copy"><strong>{children}</strong>{description && <p>{description}</p>}</div>
-    {action && <Link className="testo-dashboard-empty-action" href={action.href}>{action.label}</Link>}
+    {action && ('href' in action
+      ? <Link className="testo-dashboard-empty-action" href={action.href}>{action.label}</Link>
+      : <button className="testo-dashboard-empty-action" type="button" onClick={(event) => action.onClick(event.currentTarget)}>{action.label}</button>)}
   </div>
 }
 
 export default function DashboardPage() {
   const router = useRouter()
+  const { openJoinGroupDialog } = useJoinGroupDialog()
   const { t, language } = useTranslation()
   const [loading, setLoading] = useState(true)
   const [fullName, setFullName] = useState('')
@@ -59,7 +63,11 @@ export default function DashboardPage() {
       setLoading(false)
     }
     void loadDashboard()
-    return () => { active = false }
+    window.addEventListener('manjam:groups-refresh', loadDashboard)
+    return () => {
+      active = false
+      window.removeEventListener('manjam:groups-refresh', loadDashboard)
+    }
   }, [router])
 
   if (loading) {
@@ -101,10 +109,10 @@ export default function DashboardPage() {
             <h1 id="dashboard-welcome-title">{title}</h1>
             <p>{t('dashboard.heroDescription')}</p>
           </div>
-          <Link href="/student/join-group" className="testo-dashboard-join-group">
+          <button type="button" onClick={(event) => openJoinGroupDialog(event.currentTarget)} className="testo-dashboard-join-group">
             <UserPlus size={18} strokeWidth={2} aria-hidden="true" />
             <span>{t('dashboard.joinGroupAction')}</span>
-          </Link>
+          </button>
         </div>
         <div className="testo-dashboard-create-grid">
           <button className="testo-dashboard-create-card is-soon" type="button" disabled>
@@ -167,7 +175,7 @@ export default function DashboardPage() {
                 <span className="testo-dashboard-group-copy"><strong><SafeText value={group.group_name} /></strong><small>{t('dashboard.joinedGroupLabel')}</small></span>
                 <span className="rounded-sm bg-neutral-chip-bg px-2.5 py-1.5 text-[10px] font-bold text-neutral-chip-text">{t('dashboard.member')}</span>
               </article>)}
-            </div> : <DashboardEmptyState icon="groups" action={{ href: '/student/join-group', label: t('dashboard.joinGroup') }}>{t('dashboard.noJoinedGroups')}</DashboardEmptyState>}
+            </div> : <DashboardEmptyState icon="groups" action={{ label: t('dashboard.joinGroup'), onClick: openJoinGroupDialog }}>{t('dashboard.noJoinedGroups')}</DashboardEmptyState>}
           </section>
         </div>
       </section>
