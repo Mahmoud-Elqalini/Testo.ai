@@ -294,7 +294,7 @@ export function SiteNavigation({ children }: { children: ReactNode }) {
       {isPublicHome ? <SiteHeader>
         <ManjamLogo href="/" label={t('publicHome.brandName')} priority />
         <div className="manjam-header-actions">
-          <PreferenceControls variant="compact-switch" />
+          <PreferenceControls />
           <div className="manjam-header-accounts">
             <Link className="manjam-account-link is-login" href="/login">{t('publicHome.signIn')}</Link>
             <Link className="manjam-account-link is-register" href="/register">{t('publicHome.createAccount')}</Link>
@@ -302,10 +302,10 @@ export function SiteNavigation({ children }: { children: ReactNode }) {
         </div>
       </SiteHeader> : isAuthRoute ? <SiteHeader className="manjam-auth-header">
         <ManjamLogo href="/" label={t('publicHome.brandName')} priority />
-        <div className="manjam-header-actions"><PreferenceControls variant="compact-switch" /></div>
+        <div className="manjam-header-actions"><PreferenceControls /></div>
       </SiteHeader> : isExamRoom ? <SiteHeader className="manjam-exam-header">
         <ManjamLogo label={t('publicHome.brandName')} priority />
-        <div className="manjam-header-actions"><PreferenceControls variant="compact-switch" /></div>
+        <div className="manjam-header-actions"><PreferenceControls /></div>
       </SiteHeader> : isAuthenticatedArea ? <SiteHeader className="manjam-app-header">
         <div className="manjam-app-header-start">
           <button ref={menuButtonRef} type="button" className={`dashboard-menu-toggle${menuOpen ? ' is-open' : ''}`} onClick={() => { setAccountMenuOpen(false); setMenuOpen((open) => !open) }} aria-label={menuOpen ? t('common.close') : t('common.menu')} aria-expanded={menuOpen} aria-controls="site-navigation-drawer">
@@ -316,7 +316,7 @@ export function SiteNavigation({ children }: { children: ReactNode }) {
         </div>
         <CourseSearch isNavigationOpen={menuOpen || accountMenuOpen} onSearchOpen={() => { if (menuOpen) closeForNavigation(); setAccountMenuOpen(false) }} />
         <div className="manjam-header-actions manjam-app-header-end">
-          <PreferenceControls variant="pill" />
+          <PreferenceControls />
           <span className="manjam-notifications-placeholder" role="img" aria-label={t('nav.notificationsComingSoon')} title={t('nav.notificationsComingSoon')}>
             <Bell size={20} strokeWidth={2} aria-hidden="true" />
           </span>
@@ -405,7 +405,7 @@ export function SiteNavigation({ children }: { children: ReactNode }) {
               </li>
             </ul>
           </nav>
-          <div className="manjam-app-drawer-preferences"><PreferenceControls variant="pill" /></div>
+          <div className="manjam-app-drawer-preferences"><PreferenceControls /></div>
         </aside>
       </>}
 

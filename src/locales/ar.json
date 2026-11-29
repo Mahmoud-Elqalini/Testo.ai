@@ -30,14 +30,9 @@
   },
   "preferences": {
     "controls": "تفضيلات العرض",
-    "language": "اللغة",
     "switchLanguage": "تغيير اللغة",
-    "arabic": "العربية",
-    "english": "الإنجليزية",
-    "theme": "المظهر",
-    "toggleTheme": "تغيير المظهر",
-    "light": "فاتح",
-    "dark": "داكن",
+    "switchToDarkMode": "التحويل للوضع الداكن",
+    "switchToLightMode": "التحويل للوضع الفاتح",
     "saveError": "تعذر حفظ التفضيل في حسابك، لكنه ما زال مطبقًا على هذا الجهاز."
   },
   "home": {
@@ -90,13 +85,7 @@
     "footerEmail": "support@manjam.com",
     "footerMotto": "نتعلّم معًا. نتقدّم معًا",
     "quickLinks": "روابط سريعة",
-    "rights": "جميع الحقوق محفوظة",
-    "switchToArabic": "تغيير اللغة إلى العربية",
-    "switchToEnglish": "تغيير اللغة إلى الإنجليزية",
-    "switchToDark": "التبديل إلى المظهر الداكن",
-    "switchToLight": "التبديل إلى المظهر الفاتح",
-    "switchToDarkMode": "التحويل للوضع الداكن",
-    "switchToLightMode": "التحويل للوضع الفاتح"
+    "rights": "جميع الحقوق محفوظة"
   },
   "nav": {
     "home": "الرئيسية",

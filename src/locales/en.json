@@ -30,14 +30,9 @@
   },
   "preferences": {
     "controls": "Display preferences",
-    "language": "Language",
     "switchLanguage": "Switch language",
-    "arabic": "Arabic",
-    "english": "English",
-    "theme": "Theme",
-    "toggleTheme": "Toggle theme",
-    "light": "Light",
-    "dark": "Dark",
+    "switchToDarkMode": "Switch to dark mode",
+    "switchToLightMode": "Switch to light mode",
     "saveError": "Your preference could not be saved to your account. It is still applied on this device."
   },
   "home": {
@@ -90,13 +85,7 @@
     "footerEmail": "support@manjam.com",
     "footerMotto": "Learn together. Grow together",
     "quickLinks": "Quick links",
-    "rights": "All rights reserved",
-    "switchToArabic": "Switch language to Arabic",
-    "switchToEnglish": "Switch language to English",
-    "switchToDark": "Switch to dark theme",
-    "switchToLight": "Switch to light theme",
-    "switchToDarkMode": "Switch to dark mode",
-    "switchToLightMode": "Switch to light mode"
+    "rights": "All rights reserved"
   },
   "nav": {
     "home": "Home",

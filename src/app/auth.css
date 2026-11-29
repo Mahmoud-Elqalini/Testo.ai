@@ -1,5 +1,3 @@
-.manjam-public-header.manjam-auth-header .testo-preference-language,
-.manjam-public-header.manjam-auth-header .testo-preference-theme { min-height: 2.75rem; }
 .manjam-auth-header :is(a, button):focus-visible { outline: 2px solid var(--manjam-focus); outline-offset: 3px; }
 
 .auth-page {
@@ -97,25 +95,10 @@ html[dir="rtl"] .auth-heading h1 { letter-spacing: 0; }
   .auth-heading { margin-block-end: 1.5rem; }
   .auth-panel-compact .auth-heading { margin-block-end: 1.125rem; }
   .auth-copyright { margin-block-start: 1.25rem; }
-  .manjam-public-header.manjam-auth-header .testo-preference-language[role="switch"],
-  .manjam-public-header.manjam-auth-header .testo-preference-theme[role="switch"] { height: 2.75rem; min-height: 2.75rem; }
 }
 @media (max-width: 30rem) {
   .manjam-public-header.manjam-auth-header .manjam-header-brand img { width: 6rem; }
   .manjam-public-header.manjam-auth-header .manjam-header-actions { gap: .35rem; }
-  .manjam-auth-header .testo-preference-language,
-  .manjam-auth-header .testo-preference-theme { min-width: 2.75rem; }
-  .manjam-public-header.manjam-auth-header .testo-preference-language[role="switch"],
-  .manjam-public-header.manjam-auth-header .testo-preference-theme[role="switch"] {
-    width: 2.75rem;
-    min-width: 2.75rem;
-    height: 2.75rem;
-    min-height: 2.75rem;
-    padding-inline: .25rem;
-    justify-content: center;
-  }
-  .manjam-auth-header .manjam-switch-label,
-  .manjam-auth-header .manjam-switch-track { display: none; }
   .auth-page { padding: .75rem; }
   .auth-panel { padding-inline: 1.125rem; }
 }

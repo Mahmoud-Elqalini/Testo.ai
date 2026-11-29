@@ -1,0 +1,84 @@
+.controls {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+.language,
+.theme {
+  height: 2.75rem;
+  min-height: 2.75rem;
+  border: 1px solid var(--manjam-border);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--manjam-text);
+  cursor: pointer;
+  transition: background-color var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast);
+}
+
+.language {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 1.125rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.theme {
+  display: grid;
+  width: 2.75rem;
+  min-width: 2.75rem;
+  place-items: center;
+  padding: 0;
+}
+
+.language:hover,
+.theme:hover {
+  border-color: var(--manjam-home-gold);
+  background: var(--manjam-surface-raised);
+  color: var(--manjam-home-gold-text);
+}
+
+.controls .language:focus-visible,
+.controls .theme:focus-visible {
+  outline: var(--shell-focus-width) solid var(--focus-ring);
+  outline-offset: var(--shell-focus-offset);
+}
+
+.error {
+  position: absolute;
+  inset-block-start: calc(var(--shell-header-height) - var(--shell-section-gap));
+  inset-inline-end: 0;
+  z-index: 2;
+  padding: var(--shell-section-gap) 0.625rem;
+  border: var(--shell-border-width) solid var(--danger-border);
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
+  color: var(--danger-text);
+  font-size: 0.6875rem;
+}
+
+:global(.manjam-app-drawer-preferences) .controls {
+  justify-content: flex-start;
+}
+
+:global(.dashboard-drawer) .error {
+  position: static;
+  flex-basis: 100%;
+}
+
+@media (max-width: 48rem) {
+  .controls {
+    gap: 0.5rem;
+  }
+}
+
+@media (max-width: 22.5rem) {
+  .controls {
+    gap: 0.25rem;
+  }
+}
