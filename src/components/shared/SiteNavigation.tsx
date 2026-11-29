@@ -10,7 +10,7 @@ import { CourseSearch } from '@/components/shared/CourseSearch'
 import { PreferenceControls } from '@/components/shared/PreferenceSwitcher'
 import { useTranslation } from '@/lib/i18n/use-translation'
 import { createClient } from '@/lib/supabase/client'
-import { JoinGroupDialog } from '@/components/student/JoinGroupDialog'
+import { JoinGroupDialog, JoinGroupSuccessNotice } from '@/components/student/JoinGroupDialog'
 import { JoinGroupDialogContext, useJoinGroupDialog } from '@/components/student/JoinGroupDialogContext'
 
 type Account = { fullName: string; email: string; avatarUrl: string | null }
@@ -110,6 +110,7 @@ export function SiteNavigation({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const [joinGroupDialogOpen, setJoinGroupDialogOpen] = useState(false)
+  const [joinGroupSuccessNotice, setJoinGroupSuccessNotice] = useState(false)
   const [expandedSections, setExpandedSections] = useState<Partial<Record<NavigationSection, boolean>>>({})
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const drawerRef = useRef<HTMLElement>(null)
@@ -290,19 +291,26 @@ export function SiteNavigation({ children }: { children: ReactNode }) {
 
   const openJoinGroupDialog = useCallback((trigger: HTMLElement) => {
     joinGroupTriggerRef.current = trigger
+    setJoinGroupSuccessNotice(false)
     setMenuOpen(false)
     setAccountMenuOpen(false)
     setJoinGroupDialogOpen(true)
   }, [])
   const closeJoinGroupDialog = useCallback(() => {
     setJoinGroupDialogOpen(false)
-    window.requestAnimationFrame(() => joinGroupTriggerRef.current?.focus())
   }, [])
   const completeJoinGroup = useCallback(() => {
-    closeJoinGroupDialog()
+    setJoinGroupDialogOpen(false)
+    setJoinGroupSuccessNotice(true)
     window.dispatchEvent(new Event('manjam:groups-refresh'))
     router.refresh()
-  }, [closeJoinGroupDialog, router])
+  }, [router])
+
+  useEffect(() => {
+    if (!joinGroupSuccessNotice) return
+    const timeout = window.setTimeout(() => setJoinGroupSuccessNotice(false), 2600)
+    return () => window.clearTimeout(timeout)
+  }, [joinGroupSuccessNotice])
 
   const disabledItem = (key: string, label: string, icon: NavigationIcon, active = false, subitem = false) => <li key={key}>
     <button className={`dashboard-nav-item is-disabled${active ? ' is-active' : ''}`} type="button" disabled aria-disabled="true" aria-current={active ? 'location' : undefined}>
@@ -433,7 +441,8 @@ export function SiteNavigation({ children }: { children: ReactNode }) {
       <JoinGroupDialogContext.Provider value={{ openJoinGroupDialog }}>
         <div className="global-app-content">{children}</div>
         {isAuthenticatedArea && !isExamRoom && <AuthenticatedFooter />}
-        {joinGroupDialogOpen && <JoinGroupDialog onClose={closeJoinGroupDialog} onSuccess={completeJoinGroup} />}
+        {joinGroupDialogOpen && <JoinGroupDialog onClose={closeJoinGroupDialog} onSuccess={completeJoinGroup} returnFocusRef={joinGroupTriggerRef} />}
+        {joinGroupSuccessNotice && <JoinGroupSuccessNotice />}
       </JoinGroupDialogContext.Provider>
     </div>
   )

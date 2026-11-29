@@ -1,21 +1,33 @@
 'use client'
 
-import { useEffect, useRef, type KeyboardEvent } from 'react'
+import { useEffect, useRef, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
 import { X } from 'lucide-react'
 import { useTranslation } from '@/lib/i18n/use-translation'
 import JoinGroupForm from './JoinGroupForm'
 
-export function JoinGroupDialog({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void }) {
+export function JoinGroupDialog({
+  onClose,
+  onSuccess,
+  returnFocusRef,
+}: {
+  onClose: () => void
+  onSuccess: () => void
+  returnFocusRef: RefObject<HTMLElement | null>
+}) {
   const { t, language } = useTranslation()
   const dialogRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const backdropPressStarted = useRef(false)
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     inputRef.current?.focus()
-    return () => { document.body.style.overflow = previousOverflow }
-  }, [])
+    return () => {
+      document.body.style.overflow = previousOverflow
+      returnFocusRef.current?.focus()
+    }
+  }, [returnFocusRef])
 
   useEffect(() => {
     const closeOnEscape = (event: globalThis.KeyboardEvent) => {
@@ -43,7 +55,22 @@ export function JoinGroupDialog({ onClose, onSuccess }: { onClose: () => void; o
     }
   }
 
-  return <div className="join-group-dialog-backdrop" onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
+  const handleBackdropPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    backdropPressStarted.current = event.target === event.currentTarget
+  }
+
+  const handleBackdropPointerUp = (event: PointerEvent<HTMLDivElement>) => {
+    const shouldClose = backdropPressStarted.current && event.target === event.currentTarget
+    backdropPressStarted.current = false
+    if (shouldClose) onClose()
+  }
+
+  return <div
+    className="join-group-dialog-backdrop"
+    onPointerDown={handleBackdropPointerDown}
+    onPointerUp={handleBackdropPointerUp}
+    onPointerCancel={() => { backdropPressStarted.current = false }}
+  >
     <div
       ref={dialogRef}
       className="join-group-dialog"
@@ -67,5 +94,12 @@ export function JoinGroupDialog({ onClose, onSuccess }: { onClose: () => void; o
         <JoinGroupForm inputRef={inputRef} dialog onCancel={onClose} onSuccess={onSuccess} />
       </div>
     </div>
+  </div>
+}
+
+export function JoinGroupSuccessNotice() {
+  const { t } = useTranslation()
+  return <div className="course-search-toast join-group-toast" role="status" aria-live="polite" aria-atomic="true">
+    {t('student.joinGroup.joined')}
   </div>
 }

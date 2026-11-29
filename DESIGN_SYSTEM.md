@@ -98,7 +98,7 @@ Radius tokens are `sm: 8px`, `md: 12px`, `lg: 16px`, `xl: 24px`, and `full: 9999
 - Keep the existing font loading: Geist and Geist Mono through `next/font/google`, with DM Sans and Cairo from the existing Google Fonts CSS import. Reference the stacks through the `--font-sans`, `--font-ui`, and `--font-arabic` tokens.
 - Base text is approximately 14px with 1.5 line height. Secondary labels and metadata are compact but readable (usually 10–13px); page titles are about 27–30px and section headings are about 16–20px on the unified dashboard.
 - Use clear weight and spacing hierarchy: bold, letter-spaced small eyebrow/date labels; a strong page title; muted supporting text.
-- Use radius and shadow tokens from the design-token section. Primary buttons use the theme-specific Manjam action treatment and maintain a 40px minimum touch target. Secondary buttons use a surface fill and subtle border.
+- Use radius and shadow tokens from the design-token section. Primary buttons use the theme-specific Manjam action treatment and maintain a 40px minimum touch target. Secondary buttons use a surface fill and the contrast-safe `border-strong` control boundary.
 - Use `lucide-react` for interface icons. Use 16, 20, or 24px sizes and stroke width 2. Decorative icons have `aria-hidden="true"`; icon-only controls have a localized accessible label.
 - Interactive elements use the 150ms or 250ms motion tokens, visible focus, disabled states, and reduced-motion preferences.
 
@@ -187,6 +187,14 @@ Radius tokens are `sm: 8px`, `md: 12px`, `lg: 16px`, `xl: 24px`, and `full: 9999
 - The drawer has a branded top row with an X close button and collapsible Dashboard, Explore courses, Courses, Groups, and Exams navigation. Courses, Groups, and Exams contain Learning and Teaching destinations. Keep active states, respect existing authorization, and disable unavailable pages with a localized “Coming soon” label. On small screens place the shared language/theme controls in the drawer; the large-screen header retains them.
 - Support the hamburger toggle, close button, overlay click, Escape, and navigation-link close. Lock background scrolling while open, move keyboard focus into the drawer, keep Tab focus inside it, and return focus to the hamburger after closing.
 - Use shared theme tokens, logical CSS properties, visible focus styles, and reduced-motion behavior. Keep the menu button, language pill, and theme button from wrapping or overflowing at narrow widths.
+
+### Join a group dialog
+
+- In authenticated screens, every in-app **Join a group** action opens a modal over the current page. Keep `/student/join-group` available for direct visits and shared links; the route and dialog use the same form and invitation redemption behavior.
+- The dialog uses the shared surface, text, border, focus, and status tokens. Cap its width at 420px, use a 20px corner radius, and keep 16px minimum viewport insets on mobile. Dim and softly blur the backdrop. Keep the action row horizontal while its contents fit, and stack it only when the dialog itself is narrow enough that localized labels would wrap.
+- Show a localized title, concise instruction, visible **Invitation code** label, input, case-insensitive helper note, Cancel action, and gold primary **Join group** action. Typed input uses the normal text token in both themes; only its placeholder is muted.
+- Autofocus the input, trap focus, close on Escape, Cancel, close button, or a backdrop pointer press that both starts and ends on the backdrop, return focus to the opening control, and lock page scrolling. Enter submits. Disable submission while the code is empty or redemption is pending. Keep entered text visible after errors.
+- On successful dialog redemption, close the dialog, refresh group data, and announce the localized success message in a polite status notice outside the modal. The direct route keeps its inline success message. Do not duplicate the form or join logic between the two experiences.
 
 ### Exam taking
 
