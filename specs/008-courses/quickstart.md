@@ -6,9 +6,9 @@ This is a planning checklist, not an implementation or migration script. Do not 
 
 1. Confirm this checkout is on branch `008-courses` and inspect `git status`; preserve any unrelated working-tree changes.
 2. Read `spec.md`, `research.md`, `plan.md`, [data-model.md](./data-model.md), and [courses-pilot.md](./contracts/courses-pilot.md).
-3. Resolve or explicitly gate Open Questions 2–6 before accepting payments: refunds, payout terms, under-18 consent, tax/legal collection status, terms/privacy/content ownership. Question 1 values remain unset/configurable; do not ship invented Free/Pro/Ultra limits or rates.
+3. Treat the approved minimum age/guardian policy and refund criteria as pending legal review before accepting real learners/payments. Keep plan prices, Free/Pro/Ultra video-hour and viewing limits, tier assignment, payout schedule/minimum, tax/legal collection status, and terms/privacy/content ownership open. Commission defaults (20%/10%/5%) are configurable and snapshotted per sale; do not invent plan prices or limits.
 4. Define secure first-operator provisioning and teacher approval request/review flow. Confirm the current account identity remains role-free.
-5. Set approved pilot policy for materials/receipts retention, allowed upload formats, one operator-configured maximum size per uploaded file, video access expiry, email watermark disclosure, transfer-reference handling, and free-course enrollment before final contracts. Do not invent an upload-size value; keep uploads disabled until configured.
+5. Set approved pilot policy for materials/receipts and consent retention, allowed upload formats, one operator-configured maximum size per uploaded file, video access expiry, guardian email watermark disclosure, transfer-reference handling, and free-priced course enrollment before final contracts. Do not invent an upload-size value; keep uploads disabled until configured.
 
 ## Accounts and setup timing
 
@@ -23,29 +23,30 @@ Pricing snapshots are from 2026-11-30 planning research: [Bunny Stream](https://
 
 ## Phase release walkthrough
 
-### Phase 1: Approval, authoring, and materials
+### Phase 1: Eligibility, approval, authoring, and materials
 
 - Configure R2 private bucket and verify no public object path is reachable.
 - Use test accounts for operator, approved owner, unapproved account, unrelated account, and learner.
+- Test age eligibility: under-4 denial; guardian-created/consented account and payer for under-15; learner-or-guardian consent at 15–17; publisher at least 18 and approved. Verify under-15 watermark uses guardian email. Do not enable real use before legal signoff.
 - Complete first-operator provisioning and teacher request/review policy before enabling review screens.
-- Confirm owner-only draft/lesson writes, same-owner optional group link, safe Markdown, upload state, short-lived object access, and receipts not yet accessible to broad application paths.
+- Confirm owner-only draft/lesson writes, same-owner optional group link, safe Markdown, one zero-priced course per teacher and configurable 5-hour cap, upload state, owner-only short-lived object access, and receipt privacy.
 - Run failing-first then green logic/RLS tests; capture EN/AR, both themes, RTL/LTR desktop/mobile visual review before deploy.
 
 ### Phase 2: Video
 
 - Start the Bunny trial at phase start. Use non-sensitive sample videos.
 - Measure start time in Egypt on fixed/mobile connections and outside Egypt; compare network tiers if available.
-- Verify provider tokens expire for the master playlist and every HLS segment, direct downloads are blocked, and the viewer email watermark appears as specified.
+- Verify provider tokens expire for the master playlist and every HLS segment, direct downloads are blocked, and the guardian email watermark is supported for learners under 15.
 - Confirm interrupted, processing, and failed assets cannot be published/played. Record monthly storage and delivered GB baseline.
 - Verify the one configured per-file size ceiling applies to video uploads. Phase 2 playback is owner-only; learner playback remains denied until Phase 3 adds enrollment schema, tests, and authorization.
 
-### Phase 3: Manual payment and access
+### Phase 3: Manual website payment, learner access, questions, refunds, and payouts
 
-- Do not enable real payment approval until legal/finance, minors, payment accounts, commission configuration, refund terms, and teacher payout handling are approved.
-- Exercise pending, duplicate reference, rejection/retry, approval retry/concurrency, owner code grant, renewal, finite/unlimited expiry, owner cancellation, and refund review with test records.
+- Do not enable real payment approval until legal/finance, age/consent, payment accounts, commission configuration, refund policy, and terms are approved.
+- Exercise pending, duplicate reference, rejection/retry, approval retry/concurrency, renewal, finite/unlimited expiry, owner cancellation, each refund condition, manual refund and payout recording with test records.
 - Verify no access before approval, after expiry, or after cancellation; tokens stop within the accepted short bound.
-- Exercise the authenticated course detail/request journey through approval to lesson navigation and playback without depending on public catalog/search.
-- Reconcile all enabled sale/commission/share postings to append-only ledger entries. Refund entries require the approved refund policy; payout entries/workflow are deferred to Phase 6. Do not use test receipts as real transaction evidence.
+- Exercise the authenticated course detail/request journey through approval to lesson navigation, playback, and course/lesson questions without depending on public catalog/search. Prove question keys remain hidden until answer submission and active enrollment is required for list/answer operations.
+- Reconcile sale/commission/share/refund/payout postings to append-only ledger entries. Manual payout recording does not establish a schedule/minimum. Do not use test receipts as real transaction evidence.
 
 ### Phase 4: Public catalog, search, and progress
 
@@ -61,4 +62,4 @@ Pricing snapshots are from 2026-11-30 planning research: [Bunny Stream](https://
 - Every RLS migration has an unauthorized-denial test. Verify every new table has RLS and explicit intended grants.
 - Never use the service-role key in browser code. Scan build output and source for privileged credentials.
 - Keep phase evidence with migration/test commit: schema/catalog inspection, security matrix, provider trial notes, usage figures, reconciliation, and visual screenshots.
-- Phase 5 and 6 require new approved scope and updated plan/contracts before implementation.
+- Phase 5 course-exam links and Phase 6 plan prices/subscriptions require future approved scope; course questions, commissions, refunds, and manual payout records are first-release scope.

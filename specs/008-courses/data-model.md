@@ -1,6 +1,6 @@
 # Data Model: Courses, Enrollment, and Teacher Plans
 
-This model is limited to the phase 1–4 pilot. Phase 5 practice/exam entities and phase 6 plan/subscription management are outlined as future work and MUST NOT be treated as settled schema. The pilot has one configurable maximum upload size per file, independent of teacher plan tiers; its value is intentionally unset until an operator configures it.
+This model covers the first-release phases 1–4. Course/lesson questions, manual refunds/payouts, age/guardian consent, and free-course limits are in scope. Course-exam links and paid plan subscription management remain future work. The pilot has one configurable maximum upload size per file, independent of teacher plan tiers; its value remains unset until configured.
 
 ## Existing Entities Reused
 
@@ -11,6 +11,10 @@ Identity remains the authenticated Supabase user ID. No `teacher`, `learner`, or
 ### Group (`public.groups`)
 
 A course may optionally reference a group only when both are owned by the same account. That reference does not create a course enrollment or grant access to course materials. Existing group invitation membership remains separate.
+
+## First-Release Age and Guardian Consent
+
+The registration/account model must represent learner age eligibility and the applicable guardian consent without adding a fixed guardian/student account role. A guardian creates the account, consents, and pays for learners under 15; learners aged 15–17 may consent themselves or through a guardian. For under-15 playback, the guardian email is the watermark identity. Course publishers must be at least 18 and separately approved. How age is verified and consent evidence is retained remains subject to legal review and the open question in `spec.md`.
 
 ## Phase 1: Approval, Course Authoring, Materials
 
@@ -47,6 +51,8 @@ Server-controlled capability associated with a profile, separated from course ow
 | timestamps | Server-generated creation/update/publication timestamps; audit relevant transitions |
 
 Course records are not public until status is published and owner approval requirements pass. A course can be unpublished without deleting paid learners' history. Deletion is blocked while active learners exist per spec.
+
+At most one course per teacher may have a zero price. Its maximum total video duration is an operator-configurable limit with a first-release setting of 5 hours. This free-course cap is distinct from the Free teacher plan's commission tier.
 
 ### Lesson
 
@@ -90,7 +96,15 @@ Keep the pilot setting minimal: one server-controlled `max_upload_bytes` value f
 
 The browser receives a short-lived playback grant after a fresh authorization check. In Phase 2, playback grants are owner-only because the enrollment schema does not exist yet. Phase 3 adds the active-enrollment learner path after its schema and denial tests are in place. Provider asset IDs and API keys are not course identity and are not displayed in API responses.
 
-## Phase 3: Payment and Enrollment
+## Phase 3: Course and Lesson Questions
+
+Course and lesson questions extend the existing `questions` module and its current MCQ/essay content format. The existing row is tied to a required `exam_id`, so the first-release work must extend its scope to a course or lesson while retaining exam question behavior; it must not create a parallel question table/editor/service. A lesson-scoped question must belong to that lesson's course.
+
+Before reading or answering a course/lesson question, the server checks course ownership or an active enrollment for the learner and verifies the course/lesson association. The learner projection omits `correct_choice` and `reference_answers`, matching the existing safe `ExamQuestion` projection. The answer is validated/evaluated server-side; feedback is returned only after submission. Pending, expired, cancelled, or unrelated learners are denied. Existing exam delivery is stricter and remains attempt/session-bound; course enrollment does not grant exam access.
+
+The existing `answers` row is tied to an `exam_attempt`; the implementation plan must extend the question module's answer path for course practice without creating a second question system. The precise response persistence model and retry behavior are not specified here and must preserve answer-key secrecy and the existing essay-grading guarantees.
+
+## Phase 3: Manual Website Payment and Enrollment
 
 ### Payment Request
 
@@ -100,6 +114,8 @@ The browser receives a short-lived playback grant after a fresh authorization ch
 | `status` | Pending, approved, rejected; duplicate-reference flag is auditable |
 | `price_amount`, `currency` | Immutable snapshot of course price at request submission |
 | `access_duration_snapshot` | Immutable duration snapshot shown at request time |
+| payment instructions | Rendered by the website from operator-managed configuration; payment remains manual until operator decision |
+| payment boundary | Keep manual instructions, receipt, and review separate from enrollment/ledger approval so a future gateway can use the same trusted operation |
 | `transfer_reference` | Normalized protected reference with uniqueness/collision handling; exact format open |
 | `receipt_asset_id` | Private receipt, visible only to learner and operator |
 | `reviewed_by`, `reviewed_at`, `rejection_reason` | Server-controlled operator decision and learner-visible reason |
@@ -110,19 +126,15 @@ The browser receives a short-lived playback grant after a fresh authorization ch
 | Field | Rule |
 |---|---|
 | `id`, `course_id`, `learner_id` | Unique active enrollment per learner/course; concurrent requests are idempotent |
-| `source` | Payment or owner-issued code |
-| `source_id` | Related approved payment or code grant; no client-selected arbitrary source |
+| `source` | Approved manual website payment |
+| `source_id` | Related approved payment request; no client-selected arbitrary source |
 | `status` | Active, expired, cancelled, refunded; transitions checked server-side |
 | `starts_at`, `ends_at` | Set by server approval time and immutable access-duration snapshot; null end only for explicit unlimited access |
-| `price_paid`, `currency` | Paid amount snapshot; code-granted access has no payment entry and needs explicit representation without fabricating a sale |
+| `price_paid`, `currency` | Paid amount snapshot; zero-priced enrollment must not fabricate a sale and follows the unresolved free-course enrollment path |
 | cancellation/refund references | Reason, actor, timestamp and review reference; refund completion only after configured rule/operator decision |
 | timestamps | Server-generated; expiry is evaluated using server/database time on every access, not just a scheduled job |
 
 Renewal before expiry starts from the existing end time. Changes to a course offer do not mutate the existing enrollment. Expiry/cancellation preserves learning progress and ledger/payment history. Phase 3 introduces learner access to the authenticated course detail/purchase view and lesson navigation using these enrollment checks; public catalog/search are separate Phase 4 work.
-
-### Enrollment Code (pilot requirement)
-
-Opaque random code issued by course owner, bound to one course, revocable/expiring per a future clarified rule, stored as a non-reversible digest. Redemption takes only the code, derives the learner from auth, and creates an audited code-source enrollment without a payment ledger sale. Lifetime, usage count, rotation, and owner display behavior are not specified and require clarification before final contract.
 
 ### Ledger Entry (Append-only)
 
@@ -133,14 +145,14 @@ Opaque random code issued by course owner, bound to one course, revocable/expiri
 | `course_id`, `teacher_id`, `learner_id` | Nullable contextual references as applicable; identity is never supplied as authorization proof |
 | `payment_request_id`, `enrollment_id`, `reverses_entry_id` | Traceable source/reference; corrections point to prior entry |
 | `amount`, `currency` | Signed amount/side semantics to be defined in contract; EGP pilot currency |
-| `commission_rate_snapshot`, `commission_amount`, `teacher_share` | Immutable at approval; values come from configurable operator/manual phase-3 input, not a literal in code |
+| `commission_rate_snapshot`, `commission_amount`, `teacher_share`, plan tier snapshot | Immutable at approval; configurable defaults are Free 20%, Pro 10%, Ultra 5%; the effective rate and plan tier are snapshotted with each sale |
 | `recorded_at`, `recorded_by` | Server timestamp and actor; actor ID never client asserted |
 
-No application operation may update or delete ledger entries. A balance is derived from entries (or a cache is reconciled to the journal), never treated as the audit source. Phase 3 records approved sale, commission, and teacher-share payable entries. Refund and payout entry types may be reserved, but their posting operations are not enabled in the pilot until refund rules are approved; payout workflow belongs to phase 6. Exact double-entry representation and refund/payout posting rules need finance review; no schema arithmetic is finalized until that review.
+No application operation may update or delete ledger entries. A balance is derived from entries (or a cache is reconciled to the journal), never treated as the audit source. Phase 3 records approved sale, commission, teacher-share payable, operator-approved learner refund, and operator-recorded teacher payout entries. Refund and payout entries are append-only and reference the related sale/payable. Refund policy is subject to legal review before live processing. Payout schedule and minimum remain open; manual recording does not imply either. Exact double-entry representation requires finance review.
 
 ### Audit Record
 
-Capture approvals, rejections, publication decisions, receipt decisions, code grants, cancellation, refund review, and payout recording with actor capability/relationship, target, action, timestamp, and safe metadata. Do not store receipt bytes, secrets, full signed URLs, or payment credentials in audit metadata. Retention is open.
+Capture approvals, rejections, publication decisions, receipt decisions, age/guardian consent events, cancellation, refund decisions, and payout recording with actor capability/relationship, target, action, timestamp, and safe metadata. Do not store receipt bytes, secrets, full signed URLs, or payment credentials in audit metadata. Retention is open.
 
 ## Phase 4: Public Catalog, Search, Progress
 
@@ -161,7 +173,5 @@ Progress is private to the learner and course owner only where required for cour
 
 ## Phase 5 and 6 (Future Only)
 
-- **Practice question**: MCQ prompt/options and hidden correct answer; attachment to a course or lesson; response/feedback storage. Answer secrecy and retry/scoring behavior require a new spec and tests.
-- **Course exam link**: relation to existing exam/course/optional lesson with access derived from active enrollment and existing exam state. No migration design or authorization shortcut is approved here.
-- **Plan and teacher subscription**: configurable Free/Pro/Ultra catalog, effective-dated values for video-hours allowance/viewing limit/commission, usage counters, subscription status, manual plan payment, and operator activation. Plan storage-size limits are not part of the agreed dimensions. Values, reset windows, downgrade effects, and overage behavior remain open.
-- **Payout**: operator-recorded immutable payout entries linked to ledger obligations, with payout request/approval/status if later specified. Schedule, minimum, methods, and legal handling remain open.
+- **Course exam link**: relation from a course/lesson to an existing exam; course enrollment does not bypass existing exam permission, attempt, session, timing, or grading rules.
+- **Plan subscriptions**: configurable Free/Pro/Ultra video-hours allowance and viewing limit; commission defaults/rates are specified in the requirements and snapshotted per sale. Storage size is not a plan limit. Plan prices, all teacher-plan video-hours/viewing values, tier assignment, reset windows, downgrade effects, and activation remain open.
