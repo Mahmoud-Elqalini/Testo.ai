@@ -29,7 +29,7 @@ A course marketplace. At launch, only teachers approved by the platform can publ
 
 1. **Given** an account not approved as a teacher, **When** it tries to create a course, **Then** it is denied and told how to request approval.
 2. **Given** an approved teacher, **When** they create a course, **Then** it is saved as a private draft with title, description, cover, price, access duration, and optional linked group.
-3. **Given** a draft, **When** the owner adds lessons, **Then** each lesson has a title, description, one video, optional materials, optional practice questions, and an owner-chosen order.
+3. **Given** a draft, **When** the owner adds lessons, **Then** each lesson has a title, description, one video, optional materials, optional practice questions, and an owner-chosen order. Whether practice questions are included in this P1 story or deferred with the pilot exclusion remains an open question.
 4. **Given** a title or description with Markdown formatting, **When** anyone views it, **Then** formatting renders safely in Arabic and English and no script or unsafe content runs.
 5. **Given** the teacher's first course, **When** they submit it, **Then** it stays hidden until the Platform Operator approves it or rejects it with a reason. Later courses publish directly.
 
@@ -71,8 +71,8 @@ Practice questions can be attached to a lesson or to the course as a whole.
 
 ### US6: Teacher plans and earnings (P2)
 
-1. **Given** a teacher on a plan, **When** they view their account, **Then** they see used and remaining video storage, viewing allowance, and commission rate.
-2. **Given** a teacher at the storage limit, **When** they upload, **Then** the upload is blocked with an upgrade message; existing content keeps working.
+1. **Given** a teacher on a plan, **When** they view their account, **Then** they see used and remaining video hours, the plan's viewing limit, and commission rate.
+2. **Given** a teacher who has reached a plan's video-hours allowance, **When** they upload more video, **Then** the upload is blocked with an upgrade message; existing content keeps working.
 3. **Given** approved payments, **When** the teacher views earnings, **Then** they see each sale, commission, refunds, amount due, and amount already paid out.
 4. **Given** the operator records a payout, **When** the teacher views earnings, **Then** the balance reflects it.
 5. Plan changes are requested by the teacher and activated by the operator after manual payment.
@@ -86,7 +86,8 @@ Practice questions can be attached to a lesson or to the course as a whole.
 - Cancellation or expiry during an exam attempt: the started attempt is allowed to finish (assumption, to confirm).
 - Owner unpublishes or deletes a course with learners: it stops being sold; paid learners keep access until their end date. Deletion with active learners is blocked.
 - Upload interrupted or video still processing: the lesson shows its state and cannot be published as ready.
-- A plan expires or is downgraded below current usage: nothing is deleted; new uploads are blocked.
+- An uploaded file exceeds the configured maximum size, or no maximum is configured: it is rejected before it can be finalized; no upload-size value is set by this spec.
+- A plan expires or is downgraded below its video-hours allowance: nothing is deleted; new video uploads are blocked.
 - A teacher reaches the viewing allowance: the teacher and operator are warned before any effect on learners.
 - A teacher tries to buy their own course: not allowed.
 
@@ -109,12 +110,13 @@ Practice questions can be attached to a lesson or to the course as a whole.
 - **FR-013**: Money records MUST be append-only and auditable: sale, commission, refund, payout. Corrections are new entries.
 - **FR-014**: Funds are collected by the platform; teacher shares are paid out by the platform.
 - **FR-015**: Cancellation by the owner MUST require a reason; paid cancellations MUST open an operator refund review.
-- **FR-016**: Plans (Free, Pro, Ultra) MUST define video storage, viewing allowance, and commission rate, configurable by the operator without a product change.
+- **FR-016**: Plans (Free, Pro, Ultra) MUST define video-hours allowance, viewing limit, and commission rate, configurable by the operator without a product change. Plan differences MUST NOT be defined by storage size.
 - **FR-017**: The commission rate applied to a sale MUST be stored with that sale.
 - **FR-018**: Learners and teachers MUST see in-product status for requests, approvals, rejections, expiry, and cancellation.
 - **FR-019**: The public home and search MUST show only real published courses; sample courses MUST be removed.
 - **FR-020**: All screens MUST support Arabic and English, RTL and LTR, light and dark, and mobile widths.
 - **FR-021**: The video provider MUST be replaceable without losing courses, lessons, or enrollments.
+- **FR-022**: The pilot MUST enforce one operator-configurable maximum size per uploaded file. The limit MUST be applied to course material and video uploads, and uploads MUST remain disabled until a value is configured; this value is not a plan storage quota and this spec does not set it.
 
 ### Key Entities
 
@@ -133,13 +135,13 @@ Teacher Approval, Course, Lesson, Video Asset, Material, Practice Question, Enro
 ## Delivery Phases
 
 1. Teacher approval, course and lesson authoring, private materials.
-2. Video upload and protected playback.
-3. Manual payment, enrollment, expiry, cancellation, ledger.
+2. Owner video upload and protected playback.
+3. Manual payment, enrollment, expiry, cancellation, ledger, authenticated course detail/purchase entry, and learner lesson navigation/playback.
 4. Public catalog and search on real data, progress.
 5. Practice questions and exam linking.
 6. Teacher plans, limits, payouts.
 
-The pilot with waiting teachers needs phases 1 to 4, with one default plan and commission applied manually.
+The pilot with waiting teachers needs phases 1 to 4, with one default plan and commission applied manually. Configure one simple maximum upload size for each uploaded file before enabling uploads; its value is unset here and is not a plan tier.
 
 ## Out of Scope (this release)
 
@@ -155,9 +157,10 @@ Certificates (only lesson progress is recorded as groundwork), online payment ga
 
 ## Open Questions
 
-1. Storage, viewing allowance, commission, and price for Free, Pro, and Ultra.
+1. Video-hours allowance, viewing limit, commission, and price for Free, Pro, and Ultra.
 2. Refund rules: time window and watched-content limit.
 3. Payout schedule and minimum amount.
 4. Whether learners under 18 are accepted and what consent is required.
 5. Tax and legal status of collecting money for teachers (needs an accountant).
 6. Terms of use, privacy policy, and content ownership policy (required before the pilot).
+7. Whether lesson practice questions remain in the P1 US1 authoring story despite their exclusion from the pilot phases, or should be deferred.

@@ -1,6 +1,6 @@
 # Data Model: Courses, Enrollment, and Teacher Plans
 
-This model is limited to the phase 1–4 pilot. Phase 5 practice/exam entities and phase 6 plan/subscription management are outlined as future work and MUST NOT be treated as settled schema.
+This model is limited to the phase 1–4 pilot. Phase 5 practice/exam entities and phase 6 plan/subscription management are outlined as future work and MUST NOT be treated as settled schema. The pilot has one configurable maximum upload size per file, independent of teacher plan tiers; its value is intentionally unset until an operator configures it.
 
 ## Existing Entities Reused
 
@@ -69,7 +69,11 @@ Course records are not public until status is published and owner approval requi
 | `state` | Uploading, ready, failed, deleted; only ready objects can be published/accessed |
 | `created_by`, timestamps` | Actor and server timestamps |
 
-Object bytes are held in private storage. Receipts require separate row/storage authorization from course materials, despite a shared provider.
+Object bytes are held in private storage. Receipts require separate row/storage authorization from course materials, despite a shared provider. Upload initiation and finalization enforce one operator-configured maximum byte size per individual file across pilot course uploads. Do not invent a default; when unset, uploads are unavailable until the operator configures a value. This is an upload guard, not a storage quota or teacher-plan entitlement.
+
+### Pilot Upload Configuration
+
+Keep the pilot setting minimal: one server-controlled `max_upload_bytes` value for a single uploaded file. It applies to each material and video upload, is editable only by the platform operator, and is checked before upload and again during finalization. Do not add per-plan storage quotas or usage tiers to this setting. The configured value is an operational prerequisite and remains unset in this document.
 
 ## Phase 2: Video Assets
 
@@ -84,7 +88,7 @@ Object bytes are held in private storage. Receipts require separate row/storage 
 | `duration_seconds`, metadata | Server/provider-confirmed values only |
 | timestamps | Server-managed state transition times |
 
-The browser receives a short-lived playback grant after a fresh authorization check. Provider asset IDs and API keys are not course identity and are not displayed in API responses.
+The browser receives a short-lived playback grant after a fresh authorization check. In Phase 2, playback grants are owner-only because the enrollment schema does not exist yet. Phase 3 adds the active-enrollment learner path after its schema and denial tests are in place. Provider asset IDs and API keys are not course identity and are not displayed in API responses.
 
 ## Phase 3: Payment and Enrollment
 
@@ -114,7 +118,7 @@ The browser receives a short-lived playback grant after a fresh authorization ch
 | cancellation/refund references | Reason, actor, timestamp and review reference; refund completion only after configured rule/operator decision |
 | timestamps | Server-generated; expiry is evaluated using server/database time on every access, not just a scheduled job |
 
-Renewal before expiry starts from the existing end time. Changes to a course offer do not mutate the existing enrollment. Expiry/cancellation preserves learning progress and ledger/payment history.
+Renewal before expiry starts from the existing end time. Changes to a course offer do not mutate the existing enrollment. Expiry/cancellation preserves learning progress and ledger/payment history. Phase 3 introduces learner access to the authenticated course detail/purchase view and lesson navigation using these enrollment checks; public catalog/search are separate Phase 4 work.
 
 ### Enrollment Code (pilot requirement)
 
@@ -138,7 +142,7 @@ No application operation may update or delete ledger entries. A balance is deriv
 
 Capture approvals, rejections, publication decisions, receipt decisions, code grants, cancellation, refund review, and payout recording with actor capability/relationship, target, action, timestamp, and safe metadata. Do not store receipt bytes, secrets, full signed URLs, or payment credentials in audit metadata. Retention is open.
 
-## Phase 4: Catalog, Search, Progress
+## Phase 4: Public Catalog, Search, Progress
 
 ### Public Course Projection
 
@@ -159,5 +163,5 @@ Progress is private to the learner and course owner only where required for cour
 
 - **Practice question**: MCQ prompt/options and hidden correct answer; attachment to a course or lesson; response/feedback storage. Answer secrecy and retry/scoring behavior require a new spec and tests.
 - **Course exam link**: relation to existing exam/course/optional lesson with access derived from active enrollment and existing exam state. No migration design or authorization shortcut is approved here.
-- **Plan and teacher subscription**: configurable Free/Pro/Ultra catalog, effective-dated values for storage/view allowance/commission, usage counters, subscription status, manual plan payment, and operator activation. Values, reset windows, downgrade effects, and overage behavior remain open.
+- **Plan and teacher subscription**: configurable Free/Pro/Ultra catalog, effective-dated values for video-hours allowance/viewing limit/commission, usage counters, subscription status, manual plan payment, and operator activation. Plan storage-size limits are not part of the agreed dimensions. Values, reset windows, downgrade effects, and overage behavior remain open.
 - **Payout**: operator-recorded immutable payout entries linked to ledger obligations, with payout request/approval/status if later specified. Schedule, minimum, methods, and legal handling remain open.

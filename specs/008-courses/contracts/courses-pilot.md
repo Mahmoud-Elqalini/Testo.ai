@@ -9,6 +9,7 @@ This document defines externally observable server-operation contracts for imple
 - RLS starts deny-by-default on every new table. Private tables have no broad Data API access. Privileged database functions pin an empty `search_path`, schema-qualify objects, and expose only the narrow required execute grants.
 - Mutating operations are transactional and idempotent where retries are possible. Return a stable safe error shape that does not disclose another account's course, enrollment, receipt, or payment state.
 - Sensitive operations record an audit event. Never return storage object keys, receipt URLs, provider API secrets, or durable provider asset URLs to the browser.
+- Every pilot file upload is subject to one operator-configured maximum byte size. Do not assume a default value; uploads stay unavailable until the value is configured. This limit applies per file and does not define a teacher plan/storage quota.
 
 ## Actor and capability matrix
 
@@ -45,7 +46,7 @@ The spec requires denial plus a route/instruction for unapproved creators and op
 ### Private materials
 
 - Initiate upload only for an owned course/lesson and allowed type/size; complete/finalize operation verifies provider object state before marking ready.
-- Issue short-lived read/download URL only after a fresh owner or active-enrollment check. Owner's `download_allowed` control determines learner material download. Do not return raw bucket URLs.
+- In Phase 1, issue short-lived read/download URLs only to the course owner after a fresh ownership check; deny learners because enrollment is not yet available. Phase 3 adds the active-enrollment learner path after its schema and denial tests exist. Owner's `download_allowed` control determines learner material download. Do not return raw bucket URLs.
 - Receipt objects use a separate access check: submitting learner or platform operator only.
 
 ## Phase 2 video operations
@@ -60,7 +61,7 @@ The spec requires denial plus a route/instruction for unapproved creators and op
 
 Input: lesson/video asset identifier. No caller-supplied learner, owner, expiry, or active status.
 
-Allow only the authenticated course owner or an actively enrolled learner, with an available published/allowed lesson and current server time inside finite enrollment bounds. Return a provider playback capability with a short expiry, narrowly scoped asset/domain, and watermark identity required by the spec. Expired/cancelled enrollment, unready video, unpublished/private course access by unrelated callers, or anonymous requests are denied. Never return a video download capability. Validate token expiry against HLS manifest and segments in provider testing.
+In Phase 2, allow only the authenticated course owner with an available ready lesson; deny learners because enrollment is not yet available. Phase 3 extends the allow path to an actively enrolled learner after enrollment schema and tests are in place, with current server time inside finite enrollment bounds. Return a provider playback capability with a short expiry, narrowly scoped asset/domain, and watermark identity required by the spec. Pending/expired/cancelled enrollment, unready video, unpublished/private course access by unrelated callers, or anonymous requests are denied. Never return a video download capability. Validate token expiry against HLS manifest and segments in provider testing.
 
 ## Phase 3 payment and enrollment operations
 
@@ -86,6 +87,7 @@ Allow only the authenticated course owner or an actively enrolled learner, with 
 ### Access, expiry, cancellation, refund
 
 - Every protected request checks status and `starts_at <= server_now < ends_at`; unlimited access uses explicit null end under approved rules. Never rely only on a background expiry job.
+- Phase 3 adds active-enrollment checks to protected material/video grants and supplies the authenticated course detail/purchase view and learner lesson navigation. A learner can request a course, receive no access while pending, and navigate/play after approval. Public catalog/search are not prerequisites and remain Phase 4.
 - Renewal starts at existing finite end when renewal occurs before expiry; snapshots remain immutable.
 - Course owner cancellation requires a reason, audits the action, and denies future grants immediately while preserving progress/history. A paid cancellation opens a refund-review item.
 - No refund amount or automatic refund action is authorized until refund rules are approved. Refund/payout corrections are new ledger entries referencing prior entries.

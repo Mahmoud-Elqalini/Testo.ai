@@ -8,7 +8,7 @@ This is a planning checklist, not an implementation or migration script. Do not 
 2. Read `spec.md`, `research.md`, `plan.md`, [data-model.md](./data-model.md), and [courses-pilot.md](./contracts/courses-pilot.md).
 3. Resolve or explicitly gate Open Questions 2–6 before accepting payments: refunds, payout terms, under-18 consent, tax/legal collection status, terms/privacy/content ownership. Question 1 values remain unset/configurable; do not ship invented Free/Pro/Ultra limits or rates.
 4. Define secure first-operator provisioning and teacher approval request/review flow. Confirm the current account identity remains role-free.
-5. Set approved pilot policy for materials/receipts retention, allowed upload formats/size, video access expiry, email watermark disclosure, transfer-reference handling, and free-course enrollment before final contracts.
+5. Set approved pilot policy for materials/receipts retention, allowed upload formats, one operator-configured maximum size per uploaded file, video access expiry, email watermark disclosure, transfer-reference handling, and free-course enrollment before final contracts. Do not invent an upload-size value; keep uploads disabled until configured.
 
 ## Accounts and setup timing
 
@@ -37,19 +37,22 @@ Pricing snapshots are from 2026-11-30 planning research: [Bunny Stream](https://
 - Measure start time in Egypt on fixed/mobile connections and outside Egypt; compare network tiers if available.
 - Verify provider tokens expire for the master playlist and every HLS segment, direct downloads are blocked, and the viewer email watermark appears as specified.
 - Confirm interrupted, processing, and failed assets cannot be published/played. Record monthly storage and delivered GB baseline.
+- Verify the one configured per-file size ceiling applies to video uploads. Phase 2 playback is owner-only; learner playback remains denied until Phase 3 adds enrollment schema, tests, and authorization.
 
 ### Phase 3: Manual payment and access
 
 - Do not enable real payment approval until legal/finance, minors, payment accounts, commission configuration, refund terms, and teacher payout handling are approved.
 - Exercise pending, duplicate reference, rejection/retry, approval retry/concurrency, owner code grant, renewal, finite/unlimited expiry, owner cancellation, and refund review with test records.
 - Verify no access before approval, after expiry, or after cancellation; tokens stop within the accepted short bound.
+- Exercise the authenticated course detail/request journey through approval to lesson navigation and playback without depending on public catalog/search.
 - Reconcile all enabled sale/commission/share postings to append-only ledger entries. Refund entries require the approved refund policy; payout entries/workflow are deferred to Phase 6. Do not use test receipts as real transaction evidence.
 
-### Phase 4: Catalog, search, and progress
+### Phase 4: Public catalog, search, and progress
 
 - Verify only published courses appear on public home/search; test draft/unpublished IDs and private metadata for zero disclosure.
 - Verify no synthetic 006 course seed appears in production or overrides live records.
 - Confirm progress is private, bounded, persists after expiry/cancellation, and does not serve as an exam permission.
+- Public catalog/search are introduced here; authenticated course detail, purchase entry, and learner lesson navigation are Phase 3 capabilities.
 - Review responsive UI, empty/loading/error states, Manjam token use, and English/Arabic across both themes and directions.
 
 ## Test and release evidence
