@@ -24,14 +24,16 @@ The documentation establishes the described API concepts, not Manjam merchant ap
 
 ## Money and Refund Calculation
 
-- All amounts use integer piasters. Fee and commission round half-up to the nearest piaster; teacher share is the remainder so the sale parts sum exactly to net.
+- All amounts use integer piasters. Fee and commission round half-up to the nearest piaster; teacher share is the remainder so commission plus teacher share equals net.
 - `net = price - gateway_fee`; `commission = plan_rate × net`; `teacher_share = net - commission`.
-- The configurable fee rate and fixed fee are snapshotted per sale. Ledger convention: positive amounts are platform credits and negative amounts are platform debits; a balanced sale's fee, commission, and teacher payable entries sum to the captured price.
-- Refund inside the 14-day window reverses the whole sale. Per approved decision A7, assume Paymob does not return the gateway fee: platform bears `plan_rate × fee` (half-up) and teacher bears the remainder. Confirm actual treatment against the merchant contract. The teacher share reduces next payable, may make it negative, and carries forward. Refund after payout is a negative adjustment to the next payable.
+- The configurable fee rate and fixed fee are snapshotted per sale. Every journal event balances to zero across account entries; entries use positive = debit and negative = credit. The four account dimensions are payment clearing, platform revenue, teacher payable, and gateway fee expense. The sale journal balances against zero, not against the captured price.
+- Refund inside the 14-day window reverses the whole sale. Paymob does not return the gateway fee in the financial model; confirm actual treatment against the merchant contract. Fee loss is allocated by plan rate: platform bears `plan_rate × fee` (half-up) and teacher bears the remainder. The teacher share reduces future payable and can create a debit balance carried forward. Refund after payout is a negative adjustment to the next payable.
 
 Worked examples (illustration only; confirm the fee schedule in the Paymob contract): on 500 EGP, fee = 19.10 EGP, net = 480.90 EGP. Free 20%: commission 96.18, teacher 384.72. Pro 10%: commission 48.09, teacher 432.81. Ultra 5%: commission 24.05, teacher 456.85.
 
-Refunded 500 EGP sale, fee 19.10: Free platform 3.82 / teacher 15.28; Pro 1.91 / 17.19; Ultra 0.96 / 18.14.
+For a 500 EGP Free sale, the sale journal is payment clearing `+50,000`, platform revenue `-11,528` (commission plus fee), and teacher payable `-38,472` piasters (sum `0`). Fee settlement is gateway fee expense `+1,910` and payment clearing `-1,910` (sum `0`), leaving platform revenue net of expense at 9,618 piasters. The in-window refund journal reverses the sale with payment clearing `-50,000`, platform revenue `+11,528`, and teacher payable `+38,472` (sum `0`). Because the fee was already expensed and is not returned, the fee-loss allocation journal is platform revenue `+382`, teacher payable `+1,528`, and gateway fee expense `-1,910` (sum `0`); both platform and teacher fee shares are explicit, and the teacher's debit balance carries against future payable. Pro allocation is platform/teacher 191/1,719; Ultra is 96/1,814. These are integer-piaster examples, and the illustrative fee schedule remains non-contractual.
+
+Teacher payable due is the negative of the signed sum of teacher-payable entries. Withdrawable amount includes only sale credits whose `eligible_at` is at least 14 days after sale, less linked refund/fee adjustments and payouts; immature sale credits are excluded. SC-005 checks that displayed teacher balances derive from those entries and each event journal sums to zero. SC-015 checks the maturity gate, sale reversal, fee allocation, and journal balance.
 
 ## Bunny Stream and Storage Checks
 

@@ -55,9 +55,9 @@ The permitted age ranges and consent roles are approved product rules. Each guar
 
 ### US3: Access duration and cancellation (P1)
 
-1. **Given** a course set to 6 months, **When** a learner is approved, **Then** their enrollment gets a fixed end date 6 months later.
+1. **Given** a course set to 6 months, **When** payment is confirmed, **Then** the learner's enrollment gets a fixed end date 6 months later.
 2. **Given** the end date has passed (server time), **When** the learner opens protected content, **Then** it is denied with a renew option; any recorded progress, scores, and payment history are kept.
-3. **Given** a course set to unlimited, **When** a learner is approved, **Then** the enrollment has no end date.
+3. **Given** a course set to unlimited, **When** payment is confirmed, **Then** the learner's enrollment has no end date.
 4. **Given** the owner changes duration or price, **When** existing learners view the course, **Then** their end date and paid amount are unchanged.
 5. **Given** the owner cancels a learner, **When** they give a reason, **Then** access stops immediately and the action is audited.
 6. **Given** a refund is requested, **When** the operator adjudicates it under the approved rule, **Then** any approved Paymob refund is recorded in the ledger. The refund window is 14 days; eligibility data and whether to simplify the rule remain open. Course takedown and owner cancellation without learner fault are separately reviewable.
@@ -94,7 +94,7 @@ Course-linked exam access remains governed by the existing exam rules and is not
 ## Edge Cases
 
 - Duplicate or concurrent purchase attempts for the same course: retries are idempotent and at most one current active enrollment is created.
-- Price changes while a request is pending: the price shown at submission applies.
+- Price changes after an order is created: the price captured at order creation applies.
 - Renewal creates a new immutable enrollment period beginning at the prior finite end date if renewed before expiry; after expiry it begins at the new payment confirmation. A scheduled job flips status, while every access check also compares expiry to server time; the active-enrollment unique index excludes expired rows.
 - Cancellation or expiry during playback: further protected access stops within a measured bound (Open Question with target default).
 - Cancellation or expiry during an exam attempt: the started attempt is allowed to finish (assumption, to confirm).
@@ -124,7 +124,7 @@ Course-linked exam access remains governed by the existing exam rules and is not
 - **FR-012**: A payment's state MUST support pending, paid, failed, expired, and refunded; duplicate, late, and out-of-order callbacks MUST not create duplicate access or ledger entries.
 - **FR-013**: Money records MUST be append-only and auditable: sale, commission, refund, payout. Corrections are new entries.
 - **FR-014**: Funds are collected by the platform; teacher shares are paid out by the platform.
-- **FR-015**: Owner cancellation MUST require a reason. Refund requests are adjudicated by an operator other than the affected teacher. Approved refunds go through Paymob and are recorded in the ledger. The 14-day window stays fixed; detailed eligibility data/rule remains an Open Question.
+- **FR-015**: Owner cancellation MUST require a reason. Refund requests are adjudicated by an operator who is not the item subject, including when the operator is also the affected teacher, buyer, or payee. Approved refunds go through Paymob and are recorded in the ledger. The 14-day window stays fixed; detailed eligibility data/rule remains an Open Question.
 - **FR-016**: Free, Pro, and Ultra MUST define monthly price, paid-course limit, and commission rate as specified in US6. Course limits are enforced at publish time. A platform-wide per-teacher video safety limit is operator-configurable; its default remains open.
 - **FR-017**: The commission rate applied to a sale MUST be stored with that sale.
 - **FR-018**: Learners and teachers MUST see in-product status for requests, approvals, rejections, expiry, and cancellation.
@@ -136,7 +136,7 @@ Course-linked exam access remains governed by the existing exam rules and is not
 - **FR-024**: A teacher MUST have at most one free-priced course, limited to 5 total video hours, and not counted against the paid-course plan limit. Duration enforcement starts in Phase 2 after provider-confirmed `duration_seconds` exists. A course edited to zero counts toward the cap; deleted courses continue to count.
 - **FR-025**: Learner registration and course publishing MUST enforce the approved age and consent rules: minimum learner age 4; guardian creates, consents, and pays for learners under 15; learner or guardian consents for ages 15–17; publishers are at least 18 and approved. Under-15 playback MUST watermark the guardian's email.
 - **FR-026**: Course-wide and lesson practice MUST be multiple-choice only, use separate course-question and answer tables, require owner-only authoring and active-enrollment access, and keep answer evaluation server-side. Exam data and triggers remain untouched.
-- **FR-027**: The operator MUST be able to record teacher payouts and learner refunds as append-only ledger entries in the first release; a teacher may not review their own application, course, refund, or payout.
+- **FR-027**: The operator MUST be able to record teacher payouts and learner refunds as append-only ledger entries in the first release. An operator MUST NOT review or adjudicate their own application, course, refund, or payout, even when that operator is also a teacher, buyer, or payee.
 - **FR-028**: The operator MUST be bootstrapped by the project owner through one-time service-role SQL insertion of a user ID into a private operator-capability table. No UI/API may grant this capability. `/operator` authorization is server-checked.
 - **FR-029**: Teachers MUST accept platform terms, recording terms version and timestamp, and receive operator approval before publishing.
 - **FR-030**: A teacher MUST purchase a plan as a one-time monthly Paymob payment. Renewals are manual in the first release; reminders and grace-period default are as stated in US6.
@@ -149,20 +149,20 @@ Teacher Approval, Course, Lesson, Video Asset, Material, Course Question, Course
 ## Success Criteria
 
 - **SC-001**: An approved teacher publishes a three-lesson course without operator help, apart from first-course review.
-- **SC-002**: A learner submits a payment request in under 3 minutes.
+- **SC-002**: A learner completes checkout in under 3 minutes, measured from selecting purchase to checkout completion.
 - **SC-003**: 100% of tested access attempts without an active enrollment are denied, including direct links.
 - **SC-004**: 100% of enrollments stop granting access after their end date with no manual action.
-- **SC-005**: Teacher balances always equal the sum of ledger entries.
+- **SC-005**: Each displayed teacher balance is derived from signed teacher-payable ledger entries; every journal event's signed account entries sum to zero.
 - **SC-006**: Video starts within 3 seconds for 95% of plays on a typical connection in Egypt.
 - **SC-007**: The product handles 1,000 simultaneous viewers (assumed target, to confirm).
 - **SC-008**: Under-4 registration is denied; under-15 accounts require guardian creation/consent; ages 15–17 have consent; publishers under 18 cannot publish. Each accepted consent stores terms version and timestamp.
 - **SC-009**: Course MCQ authorization denies 100% of pending, expired, cancelled, unrelated, and anonymous reads/answers; correct choices are absent before submission and evaluation is server-side.
 - **SC-010**: Every Paymob event is authenticity-checked and idempotent; duplicate/out-of-order test delivery creates at most one paid enrollment and one sale posting; browser return alone creates none.
 - **SC-011**: Approved refund requests have one operator adjudication and Paymob result; ledger reversals and fee allocations balance to the piaster.
-- **SC-012**: Payout records require an operator, cannot be reviewed by the affected teacher, and reconcile exactly to ledger entries.
+- **SC-012**: Payout records require an operator; an operator who is the payee cannot review their own payout, even when also a teacher, and each payout reconciles exactly to ledger entries.
 - **SC-013**: Plan values and course limits match Free/Pro/Ultra; publish is denied above the plan's paid-course limit; every sale uses its snapshotted plan rate; expiry returns the teacher to Free.
 - **SC-014**: After cancellation or expiry, 100% of tested requests for new HLS segments are denied within 60 seconds (recommended target), measured on Android and iOS.
-- **SC-015**: No teacher sale is payable before day 14; an approved in-window refund reverses the sale and records both fee-share entries, and every financial posting balances to the piaster.
+- **SC-015**: No teacher sale is withdrawable before its 14-day refund window closes; an approved in-window refund reverses the sale and records both fee-share entries, and every journal event sums to zero to the piaster.
 - **SC-016**: Plan expiry reminder emails are scheduled 7 days and 1 day before expiry; the approved grace period is applied consistently and retries do not duplicate a reminder.
 
 ## Delivery Phases
@@ -214,3 +214,6 @@ Certificates, automatic recurring billing, essay/short-answer practice, open sel
 23. Exam attempt at course expiry: let an already-started attempt finish or revoke it immediately (recommended follow existing exam attempt rules and allow completion); only blocks future Phase 5 integration.
 24. Operator audit and progress visibility: define retention and whether owners can see learner progress or only the learner (recommended retain audit for the legally approved period and keep progress learner-private); blocks Phase 1 audit policy and Phase 4 owner analytics respectively.
 25. Pre-pilot privacy/content policy: use current platform policy or publish course-specific terms/privacy/content ownership rules (recommended course-specific reviewed policy); blocks real teacher content and live Phase 3.
+26. Under-15 learner authentication: own email address, guardian-controlled alias, or guardian sub-profile without a separate login (recommended guardian sub-profile without separate login, subject to authentication and privacy review); blocks Phase 1 registration.
+27. Email delivery: build a scoped email delivery pipeline in 008 for reminders and other email messages required by approved 008 flows, or reduce those promises to an existing in-product channel (recommended build the scoped pipeline, with provider and delivery guarantees chosen during design; the repository has no email sender, migrations, or notification tables); blocks Phase 3 reminder delivery and any email-dependent user journey.
+28. Phase 3 scope boundary: keep one Phase 3, or split it into 3a (payments, plan purchase, enrollment) and 3b (refunds, payouts, MCQ practice) (recommended split); blocks Phase 3 sequencing/release planning. Do not apply the split until this question is decided.

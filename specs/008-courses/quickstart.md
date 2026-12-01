@@ -15,7 +15,7 @@ This is a planning checklist, not an implementation script. Live payments remain
 
 - Verify under-4 denial; guardian-created/consented/payer flow under 15; learner or guardian consent at 15–17; publishers at least 18 and approved.
 - Check consent and teacher terms versions/timestamps, guardian-learner link, and guardian watermark identity for under-15 learner.
-- Check operator capability, `/operator` actions and no self-review for teacher application/course/refund/payout.
+- Check operator capability, `/operator` actions and no self-review when the operator is also the teacher, buyer, or payee for an application/course/refund/payout.
 - Check course authoring, first-course review, safe Markdown, owner-only materials, plan/configuration records, paid-course limits, and free-priced course count.
 - Upload implementation is blocked until Cloudflare Workers R2 binding vs presigned direct-to-R2, CORS/request size constraints, separate material/video limits, and cover visibility are resolved.
 - For test-first SQL security, create tables with RLS enabled and no policies; authorized allow-tests must fail because the policy is absent. A missing relation failure is not valid red evidence.
@@ -31,7 +31,7 @@ This is a planning checklist, not an implementation script. Live payments remain
 
 - Use Paymob TEST account only. Server creates order/intention and redirects to Unified Checkout. A verified Paymob webhook is the only source of payment confirmation; browser return gives no access.
 - Verify HMAC per official Paymob docs, duplicate/late/out-of-order callback idempotency, reconciliation against gateway status, and “payment being confirmed” state.
-- Test one-time monthly plan purchases through the same Paymob flow. Renewal is manual; email reminders at 7 days and 1 day before expiry; recommended grace period is 3 days, pending decision.
+- Test one-time monthly plan purchases through the same Paymob flow. Renewal is manual; the 7-day/1-day reminder channel and delivery pipeline are blocked on OQ27. The recommended grace period is 3 days, pending decision.
 - Test enrollment state, expiry scheduled job plus access-time check, immutable renewal row, course takedown (including unlimited access), and teacher suspension behavior.
 - Test MCQs using separate course tables. Verify exam questions, exam answers, and migration 0024 trigger are unchanged; authoring is owner-only; answer is server-evaluated and retries do not expose correct choice.
 - Resolve refund eligibility data source before implementation. Verify distinct operator adjudication, Paymob refund and fee allocation, integer-piaster ledger, manual payout recording, negative carry-forward, and no self-review.
@@ -45,7 +45,7 @@ This is a planning checklist, not an implementation script. Live payments remain
 
 ## Money examples
 
-All values are integer piasters; fee/commission use half-up rounding and teacher share is the remainder. Illustrative only pending Paymob contract: fee 2.75% + 3 EGP plus 14% VAT on fee. For 500 EGP, fee 19.10 and net 480.90. Free commission/share: 96.18/384.72; Pro: 48.09/432.81; Ultra: 24.05/456.85. Refund fee split on fee 19.10: Free platform/teacher 3.82/15.28; Pro 1.91/17.19; Ultra 0.96/18.14.
+All values are integer piasters; fee/commission use half-up rounding and teacher share is the remainder. Illustrative only pending Paymob contract: fee 2.75% + 3 EGP plus 14% VAT on fee. For 500 EGP, fee 19.10 and net 480.90. Free commission/share: 96.18/384.72; Pro: 48.09/432.81; Ultra: 24.05/456.85. The sale and refund account entries balance to zero per journal event as detailed in `data-model.md` and `research.md`; Free refund fee allocation is 3.82/15.28 (platform/teacher), Pro 1.91/17.19, and Ultra 0.96/18.14.
 
 ## Test and release evidence
 

@@ -21,7 +21,7 @@ Tasks are grouped by delivery phase. Every logic/security implementation follows
 - [ ] T001 [P] Add SQL denial/allow matrix for new approval, operator-capability, course, lesson, asset, and audit tables in `supabase/tests/008-courses/phase-1-rls.sql`; cover anon, unapproved, unrelated account, owner, and non-operator operator attempts.
 - [ ] T002 [P] Add service contract tests for approval-required create, owner-only draft/lesson edit, same-owner group link, owner self-link invariants, first-course review state, and subsequent-course behavior in `tests/unit/services/course-authoring.test.ts`. Active-enrollment deletion is Phase 3 (T063).
 - [ ] T003 [P] Add unsafe Markdown payload tests for block/inline rendering in `tests/unit/lib/course-markdown.test.ts`.
-- [ ] T059 [P] Add failing signup/authorization tests for under-4 denial; guardian-created/consented learners under 15; learner-or-guardian consent ages 15–17; guardian watermark identity; publisher age 18+ and approval; teacher terms version/timestamp; private operator capability; and no self-review for teacher application/course.
+- [ ] T059 [P] Add failing signup/authorization tests for under-4 denial; guardian-created/consented learners under 15; learner-or-guardian consent ages 15–17; guardian watermark identity; publisher age 18+ and approval; teacher terms version/timestamp; private operator capability; and denial when an operator would review their own teacher application or course.
 - [ ] T004 [P] Add R2 upload/read grant tests for owner allow, non-owner deny, configured per-file size enforcement (including unset configuration), and `download_allowed` enforcement in `tests/unit/services/course-material-storage.test.ts`. Do not query enrollment state in Phase 1.
 - [ ] T005 Create test tables with RLS enabled and no policies (or use fixtures), run allow tests including T059 and confirm authorization failures; record intended red evidence. A missing-relation failure is invalid. Do not begin Phase 1 implementation until red evidence is recorded.
 
@@ -66,11 +66,11 @@ Tasks are grouped by delivery phase. Every logic/security implementation follows
 
 ## Phase 3: Paymob payment, enrollment, questions, refunds, payouts
 
-**Goal**: An eligible learner checks out with Paymob; a verified webhook grants one enrollment. The learner opens authenticated course detail, navigates lessons, plays protected content, and uses MCQ practice. Operators adjudicate refunds and record payouts. Catalog/search/progress remain Phase 4.
+**Goal**: An eligible learner checks out with Paymob; a verified webhook grants one enrollment. A teacher can purchase a one-time monthly plan. The learner opens authenticated course detail, navigates lessons, plays protected content, and uses MCQ practice. Operators adjudicate refunds and record payouts. Catalog/search/progress remain Phase 4.
 
 **Independent test/deploy checkpoint**: Payment state handling, idempotent webhook processing, expiry/cancellation, enrolled media/material/question access, refund adjudication, payout/refund ledger entries, and reconciliation pass. Pending, expired, cancelled, unrelated, and anonymous access is denied; question keys remain hidden until submission. A learner completes checkout-to-lesson-and-question without public catalog/search. Enable live Paymob only after verification and legal/finance review.
 
-**Blocked on**: Phases 1–2; Paymob TEST account then merchant verification for live; legal/finance and refund fee schedule; contract-confirmed gateway fees; terms/privacy/content ownership; plan payment configuration. Automatic recurring billing and Marketplace/Send remain out of scope.
+**Blocked on**: Phases 1–2; Paymob TEST account then merchant verification for live; legal/finance and refund fee schedule; contract-confirmed gateway fees; terms/privacy/content ownership; plan payment configuration; OQ27 email delivery decision/pipeline for reminders. Automatic recurring billing and Marketplace/Send remain out of scope.
 
 ### Tests first
 
@@ -83,21 +83,23 @@ Tasks are grouped by delivery phase. Every logic/security implementation follows
 - [ ] T031 Add end-to-end journey tests with tables/RLS enabled and no policies first; allow tests fail on authorization, then policy tests prove deny/allow. Never count “relation does not exist” as a valid red result.
 - [ ] T061 [P] Add tests for separate MCQ course-question/answer tables, owner-only authoring, active enrollment, pending/expired/cancelled/other/anonymous denials, hidden correct choice, server evaluation and idempotent retry. Test setup creates tables with RLS and no policies so allow tests fail for missing access policy.
 - [ ] T063 Add deletion-blocked-with-enrollment service tests and operator takedown behavior tests after enrollment tables exist. Deletion remains blocked; takedown is separate.
-- [ ] T067 [P] Add Phase 3 authorization tests proving an operator cannot adjudicate their own course refund or record/review their own payout.
+- [ ] T067 [P] Add Phase 3 authorization tests proving an operator cannot review or adjudicate their own teacher application, course, refund, or payout, including when the operator is also a teacher, buyer, or payee.
+- [ ] T068 [P] Add failing tests for the selected email-delivery contract: idempotent 7-day/1-day plan reminders and any other emails required by approved 008 flows, delivery status, retry behavior, and safe handling of provider failure; do not assume a provider before OQ27 is resolved.
 
 ### Implementation after red evidence
 
 - [ ] T032 Add Paymob order, enrollment, refund-request, ledger, audit, and separate course question/answer tables with deny-by-default RLS.
 - [ ] T033 Implement Paymob intention/order creation, checkout redirect, verified webhook callback, status reconciliation, and narrow provider adapter; pending grants no access.
 - [ ] T034 Implement idempotent webhook success processing; snapshot Free/Pro/Ultra rate and gateway fee config, record sale ledger entries, and create enrollment atomically.
-- [ ] T066 Implement one-time monthly plan activation through Paymob, manual renewal, 7-day and 1-day reminder emails, and the approved grace period; no automatic recurring billing.
+- [ ] T066 Implement one-time monthly plan activation through Paymob, manual renewal, 7-day and 1-day reminder delivery through the pipeline from T069, and the approved grace period; no automatic recurring billing. Block email-dependent behavior until OQ27 is resolved.
 - [ ] T036 Extend owner-only Phase 2 grants to active learners with server-time checks; include MCQ list/answer checks.
 - [ ] T048 Add authenticated course detail, Paymob enrollment entry and learner course/lesson navigation after T033–T036; public catalog/search remain Phase 4.
 - [ ] T037 Implement owner cancellation reason/audit, operator refund request adjudication and Paymob refund processing. Implement the eligibility rule only after the data-source Open Question is resolved.
 - [ ] T038 Implement append-only integer-piaster sale/refund/payout entries and reconciliation. Operator manually records teacher payout; schedule/minimum remain open.
 - [ ] T062 Implement the separate course question authoring/projection/answer service after T061 fails; do not alter exam question/answer tables or migration 0024 trigger.
-- [ ] T039 Add localized learner/operator/owner request, decision, expiry, cancellation, duplicate-reference, and error states.
+- [ ] T039 Add localized learner/operator/owner checkout, decision, expiry, cancellation, and error states.
 - [ ] T040 Verify theme/direction/responsive/accessibility states and audit that screens do not imply unresolved refund or payout guarantees.
+- [ ] T069 Implement the scoped email-delivery pipeline after OQ27 selects this option and its provider/guarantees are approved; support reminders and other emails required by approved 008 flows, idempotent delivery attempts, and recorded outcomes without introducing an unrelated notification framework.
 - [ ] T041 Re-run phase-3 security, concurrency, ledger reconciliation, and end-to-end tests; do not enable live payments until all stated blockers are resolved.
 
 ## Phase 4: Real public catalog, search, lesson progress
@@ -142,7 +144,7 @@ Tasks are grouped by delivery phase. Every logic/security implementation follows
 
 ## Cross-phase sequencing and quality gates
 
-- T001–T005 and T059 → T006–T013 and T060; T014–T017 and T064 → T018–T025; T026–T031, T061, T065, and T067 → T032–T034, T036–T041, T048, T062, T063, and T066; T042–T045 → T046–T047 and T049–T052.
+- T001–T005 and T059 → T006–T013 and T060; T014–T017 and T064 → T018–T025; T026–T031, T061, T065, T067, and T068 → T032–T034, T036–T041, T048, T062, T063, T066, and T069; T042–T045 → T046–T047 and T049–T052.
 - Phase 1–2 tests use owner/non-owner checks only and do not depend on enrollment state. T032 first adds enrollment schema in Phase 3. T026/T061 use test schema with RLS enabled and no policies; allowed-case tests must fail due to missing policy, then prove policy behavior. T063 deletion tests run after enrollment exists. T048 depends on payment/enrollment and protected grants, before Phase 4 catalog/search.
 - Never run payment approval or mutable balance implementation before Phase 3 failing tests. Never write a new RLS migration before the corresponding denial probe exists and has failed against the absent policy/behavior.
 - New `tests/unit` files that use `vi.mock`, `vi.doMock`, `vi.resetModules`, or replace module exports must be added to `mockedTests` in `vitest.config.mts` in the same implementation change. Preserve the 37-file inventory rule stated in AGENTS.md when relevant.

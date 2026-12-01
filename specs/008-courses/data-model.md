@@ -1,93 +1,248 @@
 # Data Model: Courses, Enrollment, and Teacher Plans
 
-This draft covers Phases 1–4 as defined in `spec.md`. Shapes and state transitions below are **Draft - needs review**. Course practice is MCQ-only and uses separate tables from exams.
+**Status: Draft - needs review.** Field types, indexes, constraints, RLS summaries, and transitions below are a migration/test design baseline, not an approved schema. Resolve the listed Open Questions before implementation. Existing profile identity remains `auth.users.id`; do not add fixed teacher/learner/operator roles. All money is integer piasters and EGP unless a future approved decision changes that.
 
-## Existing Entities Reused
+## Shared conventions and existing entities
 
-### Account/Profile (`auth.users`, `public.profiles`)
+- Every new table has a UUID primary key unless a composite key is stated, server-generated timestamps, RLS enabled, and no client privilege beyond its explicit policy. Privileged writes use narrow server/database operations and operator capability checks.
+- The operator is a private, server-controlled capability. An operator may also be a teacher, buyer, or payee; the same operator cannot review or adjudicate their own item (application, course, refund, or payout).
+- Group references do not grant course access. Course ownership and active enrollment determine access.
+- Tables marked “RLS summary” describe intended access only; exact policies need security review.
 
-Identity remains authenticated user ID. No learner, teacher, guardian, or operator profile role is added. Ownership and enrollment are relationships; operator is a private capability.
+### Profile / authenticated account (existing)
 
-### Group (`public.groups`)
+Identity FK is `auth.users.id`. No fixed account role is introduced. Age, guardian relationship, consent, teacher terms, and approval are represented by separate entities below.
 
-Optional course link is allowed only when the group and course share an owner. It grants no course access.
+### Platform Operator Capability (spec Key Entity)
 
-## Phase 1: Eligibility, Operator, Plans, Authoring
+| Column | Keys / constraints / index | RLS summary | States / transitions |
+|---|---|---|---|
+| `user_id uuid` | PK, FK → `auth.users.id`, unique | No client read/write; server-only capability check | Provisioned/revoked only through approved operator procedure; never self-granted |
+| `granted_at timestamptz`, `granted_by uuid?` | Server timestamp; grantor FK → auth user when retained | Not exposed to ordinary users | Append/revoke history should be represented by audit records; exact lifecycle needs review |
 
-### Guardian, learner, and consent
+## Phase 1: eligibility, plans, approval, authoring, and private assets
 
-Draft entities: `guardian_learner_links` (guardian ID, learner ID, relationship, state, created timestamp) and `consent_records` (learner, consenting account, optional guardian link, terms version, accepted timestamp). Teacher terms acceptance stores teacher ID, terms version, and timestamp. Under-15 watermark resolves to guardian email. No fixed account roles are introduced. Whether to store date of birth or age band remains open; recommended age band minimizes retained data. Legal evidence/retention is open.
+### Plan
 
-### Operator capability
+| Column | Keys / constraints / index | RLS summary | States / transitions |
+|---|---|---|---|
+| `id uuid` | PK | Public-safe plan projection only; writes operator-only | Active/inactive; operator-controlled |
+| `code text` | Unique, indexed | Same | Free/Pro/Ultra identifiers are established in spec |
+| `monthly_price_piasters bigint`, `paid_course_limit integer`, `commission_rate_basis_points integer` | Nonnegative; commission range constrained | Same | Plan values in spec; effective plan snapshotted per sale |
+| `created_at`, `updated_at timestamptz` | Server timestamps | Same | Updated only by operator operation |
 
-Private operator-capability table keyed by user ID. The project owner provisions the first record once by service-role SQL. No client grants or reads, UI/API promotion, or profile role. The `/operator` route and every privileged action check server-side. Capabilities cover teacher approval, first-course review, refund adjudication/recording, payout recording, plans/configuration, free-course limits, and upload-size settings. A reviewer cannot review their own application, course, refund, or payout.
+### Configuration
 
-### Plans and configuration
+| Column | Keys / constraints / index | RLS summary | States / transitions |
+|---|---|---|---|
+| `id uuid` | PK | No client writes; only approved public-safe values may be read | Current value per key |
+| `key text`, `value jsonb` | `key` unique; index on key | Operator-only reads/writes; public projections are explicitly allow-listed | Versioned change captured in Audit Record |
+| `updated_at timestamptz`, `updated_by uuid` | FK → auth user | Server-only mutation | Operator changes value; value bounds/configured status require validation |
 
-Phase 1 records: Free 0 EGP/month, 3 paid courses, 20%; Pro 500 EGP/month, 15, 10%; Ultra 1000 EGP/month, 50, 5%. Teachers default to Free. The one free-priced course (maximum 5 hours) is outside the paid-course count. No per-plan video-hour caps. Operator configuration stores plan values, gateway fee rate and fixed fee, material/video upload-size limits, free-course count/duration, and one platform-wide per-teacher video safety limit. The safety-limit default is open. Sale configuration is snapshotted per transaction.
+Configuration includes gateway fee rate/fixed fee, upload limits, free-course cap, and video safety limit. Values left open in spec remain unset until decided; uploads/features that require an unset value stay unavailable.
 
-### Teacher approval
+### Guardian-Learner Link
 
-Store teacher ID, status, request/review timestamps, reviewer capability, rejection reason, and audit history. Approval is operator-controlled; teacher has accepted the recorded terms version before publishing. No teacher can review their own application.
+| Column | Keys / constraints / index | RLS summary | States / transitions |
+|---|---|---|---|
+| `id uuid` | PK | Linked guardian/learner may read their permitted relationship projection; writes through authorized registration flow | Pending/active/revoked; exact verification is open |
+| `guardian_user_id uuid`, `learner_user_id uuid` | FKs → auth users; unique pair; no self-link | No unrelated account access | Created with guardian flow; revocation recorded, history retained per policy |
+| `relationship_type text`, `created_at timestamptz`, `revoked_at timestamptz?` | Relationship vocabulary requires review | Minimize exposure | Server timestamps |
+
+### Consent Record
+
+| Column | Keys / constraints / index | RLS summary | States / transitions |
+|---|---|---|---|
+| `id uuid` | PK | Subject/guardian scoped read; authorized server writes | Recorded/revoked or superseded; exact consent lifecycle needs review |
+| `learner_user_id uuid`, `guardian_user_id uuid?` | FKs → auth users; indexed by learner and time | No unrelated account access | Guardian link required for under-15 consent; 15–17 consent actor follows spec |
+| `consent_version text`, `consented_at timestamptz`, `consent_actor_user_id uuid` | FK actor; immutable evidence | Server-created | Append new evidence on changed version; do not overwrite prior evidence |
+| `evidence jsonb?` | Minimal, approved metadata only | Restricted | Contents/retention require legal review; no sensitive excess data |
+
+### Teacher Terms Acceptance
+
+| Column | Keys / constraints / index | RLS summary | States / transitions |
+|---|---|---|---|
+| `id uuid` | PK | Teacher sees own; operator sees for review | Append-only version acceptance |
+| `teacher_user_id uuid` | FK → auth users; index by teacher and accepted time | No unrelated account access | One row per acceptance/version (unique teacher + version) |
+| `terms_version text`, `accepted_at timestamptz` | Required, server timestamp | Server-created from authenticated teacher | New version requires new row |
+
+### Teacher Approval
+
+| Column | Keys / constraints / index | RLS summary | States / transitions |
+|---|---|---|---|
+| `id uuid` | PK | Applicant sees own status/reason; authorized operators review | Pending → approved/rejected; approved may be suspended; details need workflow review |
+| `teacher_user_id uuid` | FK → auth users; index; one current record per teacher (partial unique requires review) | No unrelated account access | Server-controlled status transition |
+| `status text`, `requested_at timestamptz`, `reviewed_at timestamptz?` | State check; timestamps | Applicant/operator scoped | Pending → approved/rejected; suspension policy per spec |
+| `reviewed_by uuid?`, `decision_reason text?` | Reviewer FK; reason required for rejection | Operator-only decision data; applicant gets allowed reason | Reviewer cannot be the application subject even if also teacher |
 
 ### Course
 
-| Field | Rule |
-|---|---|
-| `id`, `owner_id` | UUID and authenticated owner; immutable owner |
-| `linked_group_id` | Nullable same-owner group relationship; no access grant |
-| title, description | Safe Markdown; Markdown link/image policy is open |
-| `cover_asset_id` | Cover visibility policy open; private by default, public derivative only if approved |
-| `price_piasters`, `currency` | Nonnegative integer; EGP; offer changes do not change existing sales |
-| access duration | Finite or explicit unlimited; unit/calendar arithmetic remains open |
-| status | Draft, in review, published, unpublished/taken down; server transitions |
+| Column | Keys / constraints / index | RLS summary | States / transitions |
+|---|---|---|---|
+| `id uuid` | PK | Owner/operator access; public reads published projection only; learners via enrollment | Draft → in_review → published → unpublished; operator takedown immediately blocks access and refund review remains separate |
+| `owner_id uuid` | FK → auth users; indexed; immutable after creation | Owner scoped | Set from verified identity |
+| `linked_group_id uuid?` | FK → existing groups; index; same owner constraint | Group relationship grants no course access | Nullable link only |
+| `title text`, `description text?`, `cover_asset_id uuid?` | Required title; asset FK → Course Asset; safe Markdown rules | Public projection excludes private fields | Content edits are owner-controlled; review rules per spec |
+| `price_piasters bigint`, `currency text` | Nonnegative; currency EGP in pilot | Public current offer; immutable order snapshot elsewhere | Offer edits affect only orders created afterward |
+| `access_duration_value integer?`, `access_duration_unit text?`, `unlimited_access boolean` | Nonnegative; representation requires review | Public offer fields | Finite/unlimited; units/calendar arithmetic remain open |
+| `first_course_reviewed_at timestamptz?`, `created_at`, `updated_at`, `published_at timestamptz?` | Server timestamps; owner/status index | Server controlled | First-course gate per spec |
 
-At most one free-priced course per teacher. Editing a course price to zero counts toward the cap. Deleted courses continue to count by recommended default. Deletion is blocked while active enrollments exist; operator takedown is separate and can stop even unlimited access after refund review.
+Course takedown stops access immediately for finite and unlimited enrollments. Refunds are reviewed separately under the refund process. Deletion remains blocked while active enrollments exist. At most one zero-priced course per teacher; its maximum total video duration is the configured free-course limit.
 
-### Lesson and assets
+### Lesson
 
-Lesson stores course, title, description, position, timestamps, and optional provider-neutral video reference. Course asset kind is cover or material. Material/video uploads have separate configurable max sizes. Cloudflare Workers R2 binding vs presigned direct-to-R2, CORS, request limits, and size values remain open; no upload path is treated as verified. Only ready assets can be published/served.
+| Column | Keys / constraints / index | RLS summary | States / transitions |
+|---|---|---|---|
+| `id uuid` | PK | Owner, enrolled learner under active access, or operator | Draft/available follows course publication; inaccessible with taken-down course |
+| `course_id uuid` | FK → Course; index | Same as course | Required |
+| `title text`, `description text?`, `position integer` | Unique `(course_id, position)`; nonnegative | Authorized course projection | Reordering is transactional |
+| `video_metadata_id uuid?` | FK → Video Metadata | Only authorized playback grant exposes media | Optional until ready |
+| `created_at`, `updated_at timestamptz` | Server timestamps | Same | Server-managed |
 
-## Phase 2: Video
+### Course Asset (also covers spec entities “Video Asset” and “Material”)
 
-Video metadata stores lesson ID, provider-neutral provider and asset IDs (backend only), processing state, provider-confirmed duration seconds, and timestamps. Publish readiness requires ready video. Phase 2 playback is owner-only; learner access begins Phase 3. Viewer identity comes from server: learner email, or guardian email under 15. Overlay is a deterrent and not prevention. Verify Bunny/HLS behavior and Android/iOS fullscreen in Phase 2.
+| Column | Keys / constraints / index | RLS summary | States / transitions |
+|---|---|---|---|
+| `id uuid` | PK | Owner; active learner only for allowed downloadable material; operator moderation | Uploading → ready/failed → deleted |
+| `course_id uuid`, `lesson_id uuid?` | FKs → Course/Lesson; indexed; lesson must belong to course | Same | Required course scope |
+| `kind text` | Cover/material/video; check constraint | Purpose-specific projection | Purpose is fixed at creation |
+| `storage_provider text`, `provider_object_key text` | Private mapping; provider/key unique as applicable | Never exposed as authorization input or public URL | Server-only |
+| `download_allowed boolean`, `created_by uuid` | Creator FK; server attribution | Download setting enforced server-side | Owner-controlled setting |
+| `state text`, `created_at`, `updated_at timestamptz` | State/index by course | Access only when ready | Uploading → ready/failed → deleted |
 
-## Phase 3: Paymob, Enrollment, Refunds, Practice, Payouts
+### Video Metadata (spec entity “Video Asset”)
 
-### Payment order
+| Column | Keys / constraints / index | RLS summary | States / transitions |
+|---|---|---|---|
+| `id uuid` | PK | Owner metadata; learner gets only short-lived playback grant after fresh check | Uploading → processing → ready/failed/deleted |
+| `course_asset_id uuid` | FK → Course Asset; unique | Same | One video metadata record per asset |
+| `provider text`, `provider_asset_id text` | Provider ID private; unique within provider | Never sent as authorization token | Bunny Stream planned; provider-neutral contract |
+| `duration_seconds integer?`, `processing_error text?` | Nonnegative; server/provider-confirmed | Owner-safe error projection | Updated only from trusted provider reconciliation |
+| `created_at`, `updated_at`, `ready_at timestamptz?` | Server timestamps | Same | State timestamps |
 
-Store purchase intent ID, user/course or plan target, amount/currency and duration snapshot, Paymob order and transaction IDs, state (`pending`, `paid`, `failed`, `expired`, `refunded`), created/expiry/confirmation times, and immutable plan/fee snapshots. Webhook authenticity is verified using Paymob's documented method. Callback processing is idempotent for late, duplicate, and out-of-order events. Reconciliation checks gateway status. Browser return never grants access. Credentials remain server-only; Paymob types stay behind a narrow adapter.
+### Operator Capability (spec Key Entity)
+
+See the shared Platform Operator Capability section above; it supplies the operator capability key and self-review constraint used by approval, refund, payout, and course moderation operations.
+
+## Phase 3: plans, payment, enrollment, questions, refunds, payouts
+
+### Teacher Plan Period
+
+| Column | Keys / constraints / index | RLS summary | States / transitions |
+|---|---|---|---|
+| `id uuid` | PK | Teacher sees own; operators manage; no client mutation of period | Pending/active/expired/cancelled; one-time plan period |
+| `teacher_user_id uuid` | FK → auth users; index by teacher, start/end | Same | Authenticated teacher is subject |
+| `plan_id uuid` | FK → Plan; plan snapshot recommended | Same | Selected plan |
+| `payment_order_id uuid?` | FK → Payment Order; unique where non-null | Same | Verified successful payment activates paid period; Free may have no payment order |
+| `starts_at timestamptz`, `ends_at timestamptz` | `ends_at > starts_at`; indexed | Server-time access | One month per spec; exact calendar arithmetic remains open |
+| `grace_ends_at timestamptz?` | `>= ends_at`; index | Server-only enforcement | Grace default remains an Open Question; no period activated by unverified payment |
+| `created_at timestamptz` | Server timestamp | Same | Immutable period; renewal creates another row |
+
+### Payment Order
+
+| Column | Keys / constraints / index | RLS summary | States / transitions |
+|---|---|---|---|
+| `id uuid` | PK | Buyer reads own order; operator limited support projection; provider secrets hidden | created → pending → paid/failed/expired/refunded |
+| `buyer_user_id uuid` | FK → auth users; index | Own order only | Set from auth, including guardian payer where permitted |
+| `purpose text`, `course_id uuid?`, `plan_id uuid?` | FKs; exactly one target by purpose constraint | Own order | Course or teacher-plan purchase |
+| `price_piasters bigint`, `currency text`, `access_duration_snapshot jsonb?` | Nonnegative; immutable at creation | Own order | Price at order creation applies if offer changes later |
+| `provider text`, `provider_order_id text?`, `provider_transaction_id text?` | Unique provider identifiers when present | Server-only mapping except safe status | Never accept browser return as payment authority |
+| `status text`, `created_at`, `paid_at timestamptz?`, `expires_at timestamptz?` | Indexed by status/expiry; unique idempotency key | Server/webhook writes | Only verified webhook/reconciliation sets paid |
+| `idempotency_key text` | Unique in buyer/provider scope | Server-only | Duplicate order creation returns same order |
 
 ### Enrollment
 
-Paid enrollment references confirmed Paymob transaction/order; a zero-priced course creates an enrollment without payment or sale. Period rows are immutable. A pre-expiry renewal creates a new row starting at the old end; post-expiry renewal starts at confirmation. A scheduled job flips expired status, and every access check independently compares server time. A unique active-period constraint excludes expired rows. Active finite access requires `starts_at <= now < ends_at`; unlimited uses explicit null end. Course deletion is blocked while active enrollments exist; retained history is preserved separately. Operator takedown stops finite and unlimited access and routes refunds for review. Teacher suspension blocks new publishing/sales; enrolled access continues unless an operator takes the course down.
+| Column | Keys / constraints / index | RLS summary | States / transitions |
+|---|---|---|---|
+| `id uuid` | PK | Learner and course owner through authorized projection; operator as needed | active → expired/cancelled/refunded; course takedown independently blocks access |
+| `course_id uuid`, `learner_user_id uuid` | FKs; index; uniqueness policy for current enrollment requires review | Same | No self-purchase; concurrent activation idempotent |
+| `payment_order_id uuid?` | FK → Payment Order; unique when present | Same | Null for zero-price enrollment |
+| `source text`, `price_paid_piasters bigint`, `currency text` | Nonnegative, immutable snapshots | Same | Paid order or zero-priced source; no sale ledger event for zero price |
+| `starts_at timestamptz`, `ends_at timestamptz?` | Index; null only for explicit unlimited | Server-time access check | Starts at confirmation, or prior end for early renewal |
+| `status text`, `cancelled_at timestamptz?`, `cancel_reason text?` | State check/index | Server controlled | Operator takedown immediately denies access; refund decision separate |
+| `created_at`, `updated_at timestamptz` | Server timestamps | Same | State changes audited |
 
-### Refund request
+### Refund Request
 
-Store payment/sale ID, learner, request time, reason/evidence references, status, distinct operator reviewer, decision time/reason, Paymob refund transaction, and ledger postings. No teacher can adjudicate their own course refund. Refund window is 14 days. Whether eligibility should rely on progress/download logging moved into Phase 3 or be simplified remains open; do not invent missing logs. Paymob refund completion is reflected from authenticated callback/reconciliation.
+| Column | Keys / constraints / index | RLS summary | States / transitions |
+|---|---|---|---|
+| `id uuid` | PK | Learner/guardian sees own allowed fields; operator adjudicates | submitted → under_review → approved/rejected → processing/completed/failed |
+| `payment_order_id uuid`, `enrollment_id uuid`, `requester_user_id uuid` | FKs; indexed; one active request per order (draft constraint) | Scoped only | Requester authenticated and eligible under unresolved OQ7 |
+| `reason text?`, `created_at timestamptz` | Safe content, server timestamp | Own request | Evidence policy unresolved |
+| `decision text?`, `decision_reason text?`, `reviewed_by uuid?`, `reviewed_at timestamptz?` | Reviewer FK; operator capability; no self-review | Operator-only decision fields | The reviewing operator cannot be the requester, buyer, teacher, payee, or other item subject for that decision |
+| `provider_refund_id text?`, `completed_at timestamptz?` | Unique per provider when present | Server-only provider fields | Completion follows verified provider result |
 
-### Course questions and answers
+### Ledger Entry (append-only)
 
-Use `course_questions` and `course_answers`, separate from `questions` and exam answers. Existing `questions.exam_id NOT NULL`, attempt-bound answers, and migration 0024 exam-scoped cap trigger remain unchanged. Questions are MCQ only; course owner authors. The learner projection excludes the correct choice. Server checks active enrollment before listing or accepting an answer and evaluates the answer before returning feedback. Persist one response per learner/question; retries of the same submission are idempotent. RLS tests prove owner authoring and learner access/denials. Essay/short-answer is future work.
+| Column | Keys / constraints / index | RLS summary | States / transitions |
+|---|---|---|---|
+| `id uuid` | PK | No client writes; teacher/payee reads a derived balance statement; operator/finance read by capability | Immutable; corrections are new compensating entries |
+| `journal_id uuid` | Index/group key; all entries in a journal event must sum to zero | Server operation only | One financial event per journal |
+| `account text` | Check: `payment_clearing`, `platform_revenue`, `teacher_payable`, `gateway_fee_expense` | No direct client access | Account class identifies party/account dimension |
+| `teacher_user_id uuid?`, `course_id uuid?`, `learner_user_id uuid?` | FKs; contextual indexes | Restricted projections | Required for teacher payable context where relevant |
+| `payment_order_id uuid?`, `enrollment_id uuid?`, `refund_request_id uuid?`, `payout_id uuid?`, `reverses_entry_id uuid?` | FKs; idempotency uniqueness by event/source/account | Server only | Links source and reversal/compensation |
+| `amount_piasters bigint`, `currency text` | Signed; EGP pilot; integer piasters | Server only | Positive = debit; negative = credit; each journal sums exactly zero |
+| `plan_code_snapshot text?`, `commission_rate_bps integer?`, `gateway_fee_piasters bigint?` | Immutable source snapshots | Restricted | Sale values captured at order/payment confirmation |
+| `eligible_at timestamptz?`, `recorded_at timestamptz`, `recorded_by uuid?` | Indexed for payable maturity; actor FK | Server-generated | Eligibility time is sale time + 14 days; posting remains immutable |
 
-### Ledger
+**Balancing rule (single rule):** every journal event's signed entries sum to zero. No batch is required to sum to the captured price; account balances are the signed sums of their entries. For a 500 EGP sale with Free terms, create one sale journal: payment clearing `+50,000`, platform revenue `-11,528`, teacher payable `-38,472` piasters; total `0`. Platform revenue includes the captured gateway fee amount; after fee settlement it nets to the 9,618-piaster commission. For the illustrative 1,910-piaster gateway fee, a separate fee-settlement journal debits gateway fee expense `+1,910` and credits payment clearing `-1,910`; total `0`. The resulting teacher payable is 38,472 piasters, subject to maturity and later adjustments. Fee/commission values and shares are snapshots.
 
-Store signed integer piasters. Positive is platform credit; negative is platform debit; sale postings balance to zero. Snapshot plan commission, gateway rate/fixed fee, gateway fee, net, commission, and teacher share. `net = price - fee`; `commission = plan_rate × net`; `teacher_share = net - commission`. Fee and commission round half-up to piaster; teacher share is remainder. Teacher sale earnings become payable only after the 14-day refund window. Illustrative fee schedule 2.75% + 3 EGP plus 14% VAT on fee is not contractual.
+An approved in-window refund reverses the sale journal with payment clearing `-50,000`, platform revenue `+11,528`, teacher payable `+38,472`; total `0`. Since the illustrative 1,910-piaster gateway fee was already recorded as an expense and is not returned, the separately balanced fee-loss allocation journal records the platform share as platform revenue `+382`, teacher share as teacher payable `+1,528`, and clears gateway fee expense with `-1,910`; total `0`. This assigns 382 piasters to platform revenue and 1,528 piasters against the teacher's future payable. After reversal and allocation, the teacher payable account has a 1,528-piaster debit balance, carried against future payable. Equivalent Pro/Ultra allocations are platform/teacher 191/1,719 and 96/1,814 piasters respectively. Refund policy eligibility remains OQ7; these examples specify accounting only.
 
-Refund reverses sale. Paymob fee loss split: platform bears plan rate × fee (half-up); teacher bears remainder, deducted from next payable and carried as negative if necessary. Refund after payout creates negative next-payable adjustment. Refunds go through Paymob and are ledgered; payouts are recorded manually by operator. No application update/delete on ledger entries. Fee schedule, exact provider settlements, and whether teacher bears entire fee remain open pending contract/finance.
+Teacher payable due = the negative of the signed sum of that teacher's `teacher_payable` entries (a credit is stored as a negative amount; a debit balance can make the amount due negative). “Payable only after the 14-day refund window” is enforced by excluding immature sale credits from withdrawable value, then applying linked refund/fee debits and payouts; the withdrawal calculation cannot use an immature sale even if another entry makes the net account positive. SC-005 checks that the derived teacher balance equals the payable-account entries after sign conversion and that each journal balances. SC-015 checks maturity gating, refund reversal/fee-share allocation, and zero journal totals. A payout journal debits teacher payable and credits payment clearing for the same amount; payout timing/minimum remain open.
 
-## Phase 4: Catalog and Progress
+### Payout
 
-Public projection returns only published/approved fields and no private IDs, payment, learner, or operator data. Cover image policy remains open. Lesson progress stores learner, lesson, bounded seconds, and timestamps, is private, and never grants exam access. Course/lesson resume is Phase 4.
+| Column | Keys / constraints / index | RLS summary | States / transitions |
+|---|---|---|---|
+| `id uuid` | PK | Payee sees status/amount; operator manages; no self-review | recorded → submitted/paid/failed/cancelled as supported by actual process |
+| `teacher_user_id uuid` | FK → auth users; indexed | Own payout summary only | Payee cannot review/record own payout |
+| `amount_piasters bigint`, `currency text` | Positive integer; cannot exceed matured payable balance net of adjustments | Restricted | Payout is manually recorded; schedule/minimum open |
+| `status text`, `recorded_by uuid`, `recorded_at timestamptz` | Operator FK/capability, server timestamp | Operator-only mutation | `recorded`; any additional outcome states require process review |
+| `ledger_journal_id uuid?` | FK/source key | Hidden from public | Link to payout journal |
 
-## Phase 5 (Future Only)
+### Audit Record
 
-Course-exam linking remains future scope and must preserve existing exam authorization. Automatic plan renewal is research-only; no subscription schema is planned now.
+| Column | Keys / constraints / index | RLS summary | States / transitions |
+|---|---|---|---|
+| `id uuid` | PK; index `(target_type,target_id,created_at)` | No client writes; operator/security scoped reads | Append-only |
+| `actor_user_id uuid?`, `actor_capability text?` | Actor FK; capability snapshot | Restricted | Actor derived server-side |
+| `action text`, `target_type text`, `target_id uuid?` | Required; indexed | Restricted | Approval, publication, consent, cancellation, refund, payout, ledger/config changes |
+| `metadata jsonb`, `created_at timestamptz` | Safe allow-listed metadata; server timestamp | No secrets, credentials, private object keys, or signed URLs | Immutable; retention requires review |
 
-## Draft - needs review
+## Phase 3: questions and answers
 
-Table shapes, exact indexes/foreign keys, status transitions, HMAC event-to-domain mapping, renewal row policy, zero-price enrollment transaction, and ledger balancing entries are draft technical design. Review before implementation.
+### Course Question
 
-## Open Questions
+| Column | Keys / constraints / index | RLS summary | States / transitions |
+|---|---|---|---|
+| `id uuid` | PK | Owner authoring; enrolled learner gets safe projection; no answer key before submission | draft/published/archived |
+| `course_id uuid`, `lesson_id uuid?`, `owner_id uuid` | FKs; lesson must belong to course; indexed | Course owner and active enrollment | Owner derived from Course |
+| `prompt text`, `choices jsonb`, `correct_choice integer`, `explanation text?` | Content validation; correct choice excluded from learner projection | Key only to owner and trusted evaluator | MCQ only in current scope |
+| `position integer`, `created_at`, `updated_at timestamptz` | Ordered index by scope/position | Same | Owner-controlled |
 
-See the complete numbered list in `spec.md`: age rule scope, payer at 15–17, age storage, teacher legal terms, merchant eligibility, Marketplace/Send, refund evidence choice, fee split, downgrade/expiry behavior, grace period, platform safety default, future recurring billing/wallet support, upload binding and sizes, revocation bound, cover policy, Markdown link/image policy, and contractual fee confirmation.
+### Course Answer
+
+| Column | Keys / constraints / index | RLS summary | States / transitions |
+|---|---|---|---|
+| `id uuid` | PK | Learner sees own response/feedback after submission; owner sees only approved teaching projection | submitted/evaluated; no client transition |
+| `question_id uuid`, `learner_user_id uuid`, `enrollment_id uuid` | FKs; unique idempotency key; indexes by learner/question | Active enrollment checked on read/write | One response per retry key; exact retry policy reviewed |
+| `selected_choice integer`, `is_correct boolean`, `feedback jsonb?` | Server validates/evaluates; feedback after submission | Correctness server-set | Never accepted as client truth |
+| `idempotency_key text`, `submitted_at timestamptz` | Unique per learner/question/key | Server write | Duplicate retry returns same result |
+
+## Phase 4: learner progress
+
+### Lesson Progress
+
+| Column | Keys / constraints / index | RLS summary | States / transitions |
+|---|---|---|---|
+| `learner_user_id uuid`, `lesson_id uuid` | Composite PK; FK → auth/Lesson; course relationship validated | Learner only; owner visibility only per approved policy | Upsert for learner/lesson |
+| `last_position_seconds integer` | Nonnegative and bounded by trusted duration when known | Server validates | Progress is not proof of completion |
+| `completed_at timestamptz?`, `updated_at timestamptz` | Server timestamps | Same | Completion threshold is not defined unless product rule approved |
+
+## State and authorization invariants
+
+- Payment confirmation comes only from a verified provider event/reconciliation; browser return never creates an Enrollment.
+- Active enrollment and course status are checked at each media/material/question access. Course takedown blocks finite and unlimited access immediately; refund adjudication is separate.
+- Refund Request and Payout review require an operator capability and deny self-review for the operator who is the requester, teacher, buyer, payee, or other item subject as relevant.
+- Plan prices, gateway fee terms, duration arithmetic, consent evidence, age verification, payout policy, and refund eligibility retain their spec Open Questions. This draft assigns no new product values.
