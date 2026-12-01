@@ -7,11 +7,12 @@
 **Status**: Draft
 
 **Depends on**: `001-foundation` (exams), `005-group-invitations`, `006-public-course-home`, `007-unified-identity`
-**Input**: Approved course publishers aged 18 or older publish video courses; learners enroll through the website; the teacher controls access duration and can cancel access; the platform earns configurable plan-based commission; payments are confirmed manually at first. Course and lesson questions reuse the existing questions module in the first release.
+**Input**: Approved publishers aged 18 or older publish video courses; learners enroll through the website; the platform uses Paymob for course and teacher-plan payments; the platform earns plan-based commission; course and lesson practice is multiple-choice only in the first release.
 
 ## Current State
 
 - No production course, lesson, enrollment, payment, or plan data exists.
+- There are no pre-existing accounts; age/guardian requirements need no backfill or migration for existing users.
 - The public home and search use development-only sample courses; “Create a course” is disabled with a “Soon” label.
 - Exams, groups, invitation codes, and unified accounts (one account can learn and teach) already exist.
 
@@ -19,91 +20,90 @@
 
 A course marketplace. At launch, only teachers approved by the platform can publish. Open self-service publishing is a later feature.
 
-**Actors** (relationships, not fixed account roles): Visitor, Learner (enrolled in a course), Guardian (creates accounts and consents/pays for learners under 15, or may consent/pay for learners aged 15–17), Course Owner/Publisher (must be at least 18 and approved), Platform Operator (a separate server-controlled capability).
+**Actors** (relationships, not fixed account roles): Visitor, Learner (enrolled in a course), Guardian (creates accounts and consents/pays for learners under 15, or may consent for learners aged 15–17; payer rule for ages 15–17 is open), Course Owner/Publisher (must be at least 18 and approved), Platform Operator (a separate server-controlled capability).
 
 ### US0: Learner account and guardian consent (P1)
 
 1. **Given** a person younger than 4, **When** they try to create a learner account, **Then** registration is denied.
 2. **Given** a learner aged 4–14, **When** an account is created, **Then** a guardian creates it, records consent, and is the payer; video playback watermarks show the guardian's email.
-3. **Given** a learner aged 15–17, **When** an account is created or enrolls, **Then** consent is recorded from the learner or guardian.
+3. **Given** a learner aged 15–17, **When** an account is created or enrolls, **Then** consent is recorded from the learner or guardian. The payer choice remains open.
 4. **Given** a person seeking to publish a course, **When** their age is below 18 or teacher approval is absent, **Then** publishing is denied.
 
-The permitted age ranges and consent roles are approved product rules; legal review is pending before real learner accounts or payments are enabled. How age and consent evidence are verified, recorded, and retained remains open.
+The permitted age ranges and consent roles are approved product rules. Each guardian-learner link and consent record stores its relationship, terms version, and server timestamp. Legal review is pending before live use. See Open Questions for rule scope, payer, and data-minimization choices.
 
 ## User Scenarios & Testing
 
 ### US1: Approved teacher builds and publishes a course (P1)
 
-**Independent Test**: As an approved teacher, create a course with two lessons, upload video and material, and submit it.
+**Independent Test**: Phase 1 proves approved-owner authoring and submission with materials; Phase 2 proves video upload/readiness and first-course publish readiness. The three-lesson publish journey is not complete until the Phase 2 video is ready.
 
 1. **Given** an account not approved as a teacher, or a publisher under 18, **When** it tries to create or publish a course, **Then** it is denied and told how to request approval when eligible.
 2. **Given** an approved teacher, **When** they create a course, **Then** it is saved as a private draft with title, description, cover, price, access duration, and optional linked group.
-3. **Given** a draft, **When** the owner adds lessons, **Then** each lesson has a title, description, one video, optional materials, course/lesson questions using the existing questions module, and an owner-chosen order.
+3. **Given** a draft, **When** the owner adds lessons, **Then** each lesson has a title, description, one video, optional materials, multiple-choice practice questions, and an owner-chosen order. Questions are authored by the course owner only.
 4. **Given** a title or description with Markdown formatting, **When** anyone views it, **Then** formatting renders safely in Arabic and English and no script or unsafe content runs.
 5. **Given** the teacher's first course, **When** they submit it, **Then** it stays hidden until the Platform Operator approves it or rejects it with a reason. Later courses publish directly.
 
 ### US2: Learner pays and gets access (P1)
 
-**Independent Test**: Request a paid course, upload a receipt, approve it as operator, and open a lesson.
+**Independent Test**: In the Paymob test account, create an order, redirect to checkout, process an authenticated webhook once, and open a lesson only after verified payment. The browser return alone never grants access.
 
-1. **Given** a published paid course, **When** an eligible signed-in learner chooses to enroll, **Then** the website shows the price, access duration, payment instructions, and refund terms.
-2. **Given** a manual transfer was made, **When** the learner submits its reference and receipt image, **Then** the request is “pending” and gives no access.
-3. **Given** a pending request, **When** the operator approves it, **Then** access starts at the approval time and the amount, applicable plan commission rate, and teacher share are recorded; the commission rate is snapshotted with the sale.
-4. **Given** a pending request, **When** the operator rejects it with a reason, **Then** the learner sees the reason and can submit again.
-5. **Given** a transfer reference already used, **When** it is submitted again, **Then** it is flagged and cannot be approved twice.
-6. Payments are made through the website's manual flow: learners see instructions, submit a transfer reference and receipt, and an operator approves or rejects the request. No automatic gateway settlement is part of the first release.
+1. **Given** a published paid course, **When** an eligible signed-in learner chooses to enroll, **Then** the server creates a Paymob order and redirects the learner to Paymob checkout.
+2. **Given** Paymob sends a callback, **When** its authenticity is verified and the event is processed idempotently, **Then** a successful payment creates one enrollment and immutable sale snapshots.
+3. **Given** the browser returns before the webhook arrives, **When** the learner views the course, **Then** access remains denied and the status says payment is being confirmed.
+4. **Given** a late, duplicate, failed, expired, refunded, or out-of-order callback, **When** it is reconciled, **Then** payment and enrollment state remain consistent and no duplicate enrollment or ledger entry is created.
+5. **Given** a course has price zero, **When** an eligible learner enrolls, **Then** enrollment is automatic without a payment, and the course counts toward the teacher's one-free-course limit even if its price was edited to zero.
 
 ### US3: Access duration and cancellation (P1)
 
 1. **Given** a course set to 6 months, **When** a learner is approved, **Then** their enrollment gets a fixed end date 6 months later.
-2. **Given** the end date has passed (server time), **When** the learner opens protected content, **Then** it is denied with a renew option; progress, scores, and payment history are kept.
+2. **Given** the end date has passed (server time), **When** the learner opens protected content, **Then** it is denied with a renew option; any recorded progress, scores, and payment history are kept.
 3. **Given** a course set to unlimited, **When** a learner is approved, **Then** the enrollment has no end date.
 4. **Given** the owner changes duration or price, **When** existing learners view the course, **Then** their end date and paid amount are unchanged.
 5. **Given** the owner cancels a learner, **When** they give a reason, **Then** access stops immediately and the action is audited.
-6. **Given** an enrollment is cancelled without a learner violation, or the course is removed, **When** the refund is reviewed, **Then** it is eligible for an operator-recorded refund. A learner may also receive a refund when requested within 14 days, less than 20% of the course has been watched, and no course materials were downloaded. Legal review is pending.
+6. **Given** a refund is requested, **When** the operator adjudicates it under the approved rule, **Then** any approved Paymob refund is recorded in the ledger. The refund window is 14 days; eligibility data and whether to simplify the rule remain open. Course takedown and owner cancellation without learner fault are separately reviewable.
 
 ### US4: Learner studies a course (P1)
 
-1. **Given** an active enrollment, **When** the learner opens the course, **Then** they see the lesson list, play videos, and resume where they stopped.
+1. **Given** an active enrollment, **When** the learner opens the course, **Then** they see the lesson list and play videos. Resume/progress is Phase 4.
 2. **Given** no active enrollment, **When** someone opens a lesson, video, or file by direct link, **Then** it is denied.
 3. **Given** an active enrollment, **When** a video plays, **Then** a visible watermark identifies the viewer.
 4. **Given** the owner allowed downloading a material, **When** an enrolled learner downloads it, **Then** it succeeds; otherwise no download is offered.
 5. Videos are never offered for download.
 
-### US5: Course and lesson questions (P1, first release)
+### US5: Course and lesson practice (P1, first release)
 
-Course-wide or lesson questions reuse the existing questions module and are included in the first release. Only an enrolled learner or course owner can access the applicable question content; a learner's active course enrollment is checked server-side before returning questions or accepting an answer.
+Course-wide or lesson practice uses multiple-choice questions only. The design uses separate course-question and course-answer tables; the exam question/answer tables, migration 0024 cap trigger, and exam attempts remain unchanged. Only the course owner authors questions. Owners and active learners may read the appropriate question content; enrollment is checked server-side before returning learner-safe questions or accepting answers. Answers are evaluated server-side and correct choices are never exposed before submission.
 
-1. **Given** a course or lesson with questions, **When** an actively enrolled learner answers, **Then** they receive feedback after submission; correct answers and reference answers are not exposed before submission.
+1. **Given** a course or lesson with MCQs, **When** an actively enrolled learner submits an answer, **Then** the answer and result persist and they receive feedback; retry behavior is idempotent for the same submission and correct choices remain hidden until submission.
 2. **Given** a learner is not enrolled, pending, expired, or cancelled, **When** they request course or lesson questions or submit an answer, **Then** access is denied.
-3. Questions and answers use the existing questions module and its trusted answer evaluation; the course feature does not create a parallel question system.
+3. Essay, short-answer, and free-text questions/grading are future work outside 008. Course question authoring and answer persistence are isolated from exam tables and triggers.
 
 Course-linked exam access remains governed by the existing exam rules and is not expanded by this question practice scope.
 
-### US6: Teacher plans and earnings (P2; commission and ledger behavior in first release)
+### US6: Teacher plans and earnings (P1 for plan entity; plan purchase in Phase 3)
 
-1. **Given** a teacher on a plan, **When** they view their account, **Then** they see used and remaining video hours, the plan's viewing limit, and commission rate.
-2. **Given** a teacher who has reached a plan's video-hours allowance, **When** they upload more video, **Then** the upload is blocked with an upgrade message; existing content keeps working.
-3. **Given** approved payments, **When** the teacher views earnings, **Then** they see each sale, commission, refunds, amount due, and amount already paid out.
-4. **Given** the operator records a payout, **When** the teacher views earnings, **Then** the balance reflects it.
-5. Plan changes are requested by the teacher and activated by the operator after manual payment.
-6. Free-priced courses are limited to one per teacher, with a configurable maximum of 5 video hours.
-7. The operator can record teacher payouts and learner refunds in the first release; each is an append-only ledger entry. Payout timing and minimum remain open.
+1. **Given** a teacher account, **When** plans are initialized in Phase 1, **Then** it has the Free plan unless changed through the approved purchase flow.
+2. Free costs 0 EGP/month, allows 3 paid courses, and uses 20% commission; Pro costs 500 EGP/month, allows 15 and uses 10%; Ultra costs 1000 EGP/month, allows 50 and uses 5%. The separate single free-priced course is limited to 5 hours and is not counted toward these paid-course limits.
+3. **Given** a teacher buys a plan, **When** Paymob confirms its one-time monthly payment, **Then** the plan is active for one month. Renewal is manual, with 7-day and 1-day email reminders and a 3-day grace period as the recommended default.
+4. **Given** a teacher exceeds the paid-course limit, **When** they publish, **Then** publishing is blocked. There are no per-plan video-hour caps; one platform-wide safety limit applies.
+5. **Given** the paid plan expires, **When** its period ends, **Then** the teacher falls back to Free. Automatic recurring billing is not part of the first release.
+6. **Given** approved course payments, **When** the teacher views earnings, **Then** they see each sale, commission, refunds, amount due, and amount already paid out.
+7. **Given** the operator records a payout, **When** the teacher views earnings, **Then** the balance reflects it.
+8. The operator can record teacher payouts and learner refunds in the first release; each is an append-only ledger entry. Payout timing and minimum remain open.
 
 ## Edge Cases
 
-- Duplicate or concurrent requests for the same course: at most one pending request and one active enrollment.
+- Duplicate or concurrent purchase attempts for the same course: retries are idempotent and at most one current active enrollment is created.
 - Price changes while a request is pending: the price shown at submission applies.
-- Renewal before expiry: the new period starts at the current end date.
-- Cancellation or expiry during playback: further protected access stops within a short bounded time.
+- Renewal creates a new immutable enrollment period beginning at the prior finite end date if renewed before expiry; after expiry it begins at the new payment confirmation. A scheduled job flips status, while every access check also compares expiry to server time; the active-enrollment unique index excludes expired rows.
+- Cancellation or expiry during playback: further protected access stops within a measured bound (Open Question with target default).
 - Cancellation or expiry during an exam attempt: the started attempt is allowed to finish (assumption, to confirm).
-- Owner unpublishes a course with learners: it stops being sold; paid learners keep access until their end date. If the course is removed and paid access is ended, the learner is refund-eligible; deletion with active enrollments remains blocked.
+- An operator may take down a course without deleting it. A takedown blocks new sales and stops access for finite and unlimited learners; an operator reviews refunds. Deletion is blocked while active enrollments exist. If a free-priced course is later deleted, it continues to count toward the teacher's one-course cap. Teacher suspension blocks new publishing/sales; existing learner access remains unless an operator separately takes the course down.
 - Upload interrupted or video still processing: the lesson shows its state and cannot be published as ready.
 - An uploaded file exceeds the configured maximum size, or no maximum is configured: it is rejected before it can be finalized; no upload-size value is set by this spec.
-- A plan expires or is downgraded below its video-hours allowance: nothing is deleted; new video uploads are blocked.
-- A teacher reaches the viewing allowance: the teacher and operator are warned before any effect on learners.
+- A plan expires or is downgraded below its paid-course limit: existing courses stay published; no new publishing is allowed until within the limit (recommended default; see Open Questions).
 - A teacher tries to buy their own course: not allowed.
-- A teacher tries to publish a second free-priced course, or a free-priced course exceeds the configured video-hours cap: it is blocked.
+- A teacher tries to publish a second free-priced course, or a free-priced course exceeds the 5-hour cap: publication is blocked. Duration enforcement begins in Phase 2 after provider-confirmed `duration_seconds` exists.
 - A user younger than 4 registers, a learner under 15 lacks guardian-created account/consent, a learner aged 15–17 lacks learner or guardian consent, or a publisher is under 18: account or publishing access is blocked as applicable.
 
 ## Requirements
@@ -116,31 +116,35 @@ Course-linked exam access remains governed by the existing exam rules and is not
 - **FR-004**: Course and lesson titles and descriptions MUST support safe Markdown. Titles are limited to inline formatting.
 - **FR-005**: Courses MUST be separate from groups, with an optional link to a group owned by the same teacher. Linking MUST NOT by itself grant paid access.
 - **FR-006**: Access MUST come only from an active enrollment or ownership, verified by the server.
-- **FR-007**: Each paid enrollment MUST store its source (approved manual website payment), start, end or unlimited, price paid, and status (active, expired, cancelled, refunded). Zero-priced enrollments MUST not fabricate a payment or sale; their activation path remains open.
+- **FR-007**: Each paid enrollment MUST store its confirmed Paymob transaction source, start, end or unlimited, price paid, and access status (active, expired, cancelled, refunded). Payment orders use pending, paid, failed, expired, and refunded states. Zero-priced courses MUST enroll without fabricating a payment or sale.
 - **FR-008**: Expiry MUST take effect automatically using server time.
 - **FR-009**: Protected video and files MUST be private and reachable only through short-lived access issued after the enrollment check.
-- **FR-010**: Video playback MUST resist direct downloading and link sharing and MUST show a watermark with the viewer's email; for learners under 15 this MUST be the guardian's email.
-- **FR-011**: A learner MUST be able to see website payment instructions and submit a transfer reference and receipt; an operator MUST approve or reject the request. No client action alone may grant paid access. Payment handling MUST have a boundary that allows a future gateway without changing enrollment or ledger rules.
-- **FR-012**: Receipts MUST be visible only to the submitting learner and the operator.
+- **FR-010**: Video playback MUST use a per-viewer identity overlay returned by the server, never client-selected: learner email, or guardian email for learners under 15. The deterrent uses random repositioning, semi-transparency, fullscreen on a container including the overlay, and tamper detection that pauses playback. It deters but cannot prevent removal or screen recording. Phase 2 verifies provider and Android/iOS support.
+- **FR-011**: Paid purchases MUST use Paymob: server-created order, checkout redirect, authentic server webhook, idempotent processing, automatic enrollment, and reconciliation. Browser return MUST NOT grant access. Late webhooks show payment-being-confirmed status. Secrets are server-only and Paymob types stay behind a narrow adapter.
+- **FR-012**: A payment's state MUST support pending, paid, failed, expired, and refunded; duplicate, late, and out-of-order callbacks MUST not create duplicate access or ledger entries.
 - **FR-013**: Money records MUST be append-only and auditable: sale, commission, refund, payout. Corrections are new entries.
 - **FR-014**: Funds are collected by the platform; teacher shares are paid out by the platform.
-- **FR-015**: Owner cancellation MUST require a reason. Refund eligibility MUST include a request within 14 days with less than 20% watched and no material downloads, as well as course removal or learner cancellation without a violation. The operator MUST record approved refunds in the ledger. Legal review is pending before real payments/refunds.
-- **FR-016**: Plans (Free, Pro, Ultra) MUST define video-hours allowance, viewing limit, and commission rate, configurable by the operator without a product change. Plans MUST limit video hours, not storage size.
+- **FR-015**: Owner cancellation MUST require a reason. Refund requests are adjudicated by an operator other than the affected teacher. Approved refunds go through Paymob and are recorded in the ledger. The 14-day window stays fixed; detailed eligibility data/rule remains an Open Question.
+- **FR-016**: Free, Pro, and Ultra MUST define monthly price, paid-course limit, and commission rate as specified in US6. Course limits are enforced at publish time. A platform-wide per-teacher video safety limit is operator-configurable; its default remains open.
 - **FR-017**: The commission rate applied to a sale MUST be stored with that sale.
 - **FR-018**: Learners and teachers MUST see in-product status for requests, approvals, rejections, expiry, and cancellation.
 - **FR-019**: The public home and search MUST show only real published courses; sample courses MUST be removed.
 - **FR-020**: All screens MUST support Arabic and English, RTL and LTR, light and dark, and mobile widths.
 - **FR-021**: The video provider MUST be replaceable without losing courses, lessons, or enrollments.
-- **FR-022**: The pilot MUST enforce one operator-configurable maximum size per uploaded file. The limit MUST be applied to course material and video uploads, and uploads MUST remain disabled until a value is configured; this value is not a plan storage quota and this spec does not set it.
-- **FR-023**: Configurable commission rates MUST default to Free 20%, Pro 10%, and Ultra 5%; the effective rate and plan tier MUST be snapshotted on each approved sale. Plan prices remain undecided.
-- **FR-024**: A teacher MUST be limited to one free-priced course; its maximum video duration MUST be configurable with a pilot setting of 5 hours.
+- **FR-022**: Video and material uploads MUST enforce separately configured operator maximum sizes. Values and upload architecture remain open; uploads stay disabled until configured.
+- **FR-023**: Sale fee rate and fixed gateway fee MUST come from operator configuration and be snapshotted per sale. Illustrative Paymob fee examples are not contractual values.
+- **FR-024**: A teacher MUST have at most one free-priced course, limited to 5 total video hours, and not counted against the paid-course plan limit. Duration enforcement starts in Phase 2 after provider-confirmed `duration_seconds` exists. A course edited to zero counts toward the cap; deleted courses continue to count.
 - **FR-025**: Learner registration and course publishing MUST enforce the approved age and consent rules: minimum learner age 4; guardian creates, consents, and pays for learners under 15; learner or guardian consents for ages 15–17; publishers are at least 18 and approved. Under-15 playback MUST watermark the guardian's email.
-- **FR-026**: Course-wide and lesson questions MUST use the existing questions module in the first release, with active-enrollment authorization and server-side answer secrecy/feedback.
-- **FR-027**: The operator MUST be able to record teacher payouts and learner refunds as append-only ledger entries in the first release.
+- **FR-026**: Course-wide and lesson practice MUST be multiple-choice only, use separate course-question and answer tables, require owner-only authoring and active-enrollment access, and keep answer evaluation server-side. Exam data and triggers remain untouched.
+- **FR-027**: The operator MUST be able to record teacher payouts and learner refunds as append-only ledger entries in the first release; a teacher may not review their own application, course, refund, or payout.
+- **FR-028**: The operator MUST be bootstrapped by the project owner through one-time service-role SQL insertion of a user ID into a private operator-capability table. No UI/API may grant this capability. `/operator` authorization is server-checked.
+- **FR-029**: Teachers MUST accept platform terms, recording terms version and timestamp, and receive operator approval before publishing.
+- **FR-030**: A teacher MUST purchase a plan as a one-time monthly Paymob payment. Renewals are manual in the first release; reminders and grace-period default are as stated in US6.
+- **FR-031**: A teacher's sale earnings MUST become payable only after the 14-day refund window closes.
 
 ### Key Entities
 
-Teacher Approval, Course, Lesson, Video Asset, Material, Question (existing module, scoped to an exam, course, or lesson), Enrollment, Payment Request, Ledger Entry, Payout, Plan, Teacher Subscription, Lesson Progress, Audit Record, Guardian Consent.
+Teacher Approval, Course, Lesson, Video Asset, Material, Course Question, Course Answer, Guardian-Learner Link, Consent Record, Operator Capability, Payment Order, Enrollment, Refund Request, Ledger Entry, Payout, Plan, Teacher Plan Period, Lesson Progress, Audit Record, Configuration.
 
 ## Success Criteria
 
@@ -151,36 +155,62 @@ Teacher Approval, Course, Lesson, Video Asset, Material, Question (existing modu
 - **SC-005**: Teacher balances always equal the sum of ledger entries.
 - **SC-006**: Video starts within 3 seconds for 95% of plays on a typical connection in Egypt.
 - **SC-007**: The product handles 1,000 simultaneous viewers (assumed target, to confirm).
+- **SC-008**: Under-4 registration is denied; under-15 accounts require guardian creation/consent; ages 15–17 have consent; publishers under 18 cannot publish. Each accepted consent stores terms version and timestamp.
+- **SC-009**: Course MCQ authorization denies 100% of pending, expired, cancelled, unrelated, and anonymous reads/answers; correct choices are absent before submission and evaluation is server-side.
+- **SC-010**: Every Paymob event is authenticity-checked and idempotent; duplicate/out-of-order test delivery creates at most one paid enrollment and one sale posting; browser return alone creates none.
+- **SC-011**: Approved refund requests have one operator adjudication and Paymob result; ledger reversals and fee allocations balance to the piaster.
+- **SC-012**: Payout records require an operator, cannot be reviewed by the affected teacher, and reconcile exactly to ledger entries.
+- **SC-013**: Plan values and course limits match Free/Pro/Ultra; publish is denied above the plan's paid-course limit; every sale uses its snapshotted plan rate; expiry returns the teacher to Free.
+- **SC-014**: After cancellation or expiry, 100% of tested requests for new HLS segments are denied within 60 seconds (recommended target), measured on Android and iOS.
+- **SC-015**: No teacher sale is payable before day 14; an approved in-window refund reverses the sale and records both fee-share entries, and every financial posting balances to the piaster.
+- **SC-016**: Plan expiry reminder emails are scheduled 7 days and 1 day before expiry; the approved grace period is applied consistently and retries do not duplicate a reminder.
 
 ## Delivery Phases
 
-1. Learner age/guardian consent registration, teacher approval, course and lesson authoring, private materials, and free-course limits.
-2. Owner video upload and protected playback.
-3. Manual website payment, enrollment, expiry, cancellation/refunds, append-only ledger and payouts, authenticated course detail/purchase entry, learner lesson navigation/playback, and course/lesson questions.
-4. Public catalog and search on real data, progress.
-5. Course-linked exam integration (future scope; existing exam rules remain authoritative).
-6. Teacher plan prices and subscription management (prices remain open); plan video-hours/viewing limits and commissions follow this spec.
+1. Age/guardian consent registration; one-time operator provisioning and `/operator`; teacher terms and approval; plans/configuration; authoring and private materials.
+2. Owner video upload/protected playback and validated watermark behavior.
+3. Paymob test/live-gated course and plan payments; verified webhooks/reconciliation; enrollment, expiry, refunds, payouts, MCQ practice, authenticated purchase and lesson navigation.
+4. Public catalog/search and progress.
+5. Course-linked exams (future only).
 
-The first release with waiting teachers needs phases 1 to 4. Configure commissions by teacher plan tier and snapshot the effective rate per approved sale; plan prices remain open. Configure one simple maximum upload size for each uploaded file before enabling uploads; its value is unset here and is not a plan tier.
+Live Phase 3 is gated on Paymob merchant verification. Phase 3 must first pass against a Paymob TEST account. Teacher plans and fixed plan/course configurations are Phase 1; teacher purchase starts in Phase 3. Configure gateway fees and snapshot the fee/rate per sale.
 
 ## Out of Scope (this release)
 
-Certificates (only lesson progress is recorded as groundwork), online payment gateway and automatic renewal, open self-service publishing, ratings and reviews, discount coupons, bundles, live sessions, student discussion, native mobile apps.
+Certificates, automatic recurring billing, essay/short-answer practice, open self-service publishing, ratings/reviews, discounts, bundles, live sessions, student discussion, native mobile apps.
 
 ## Assumptions
 
-- A paid “subscription” is a one-time payment for one access period; renewal is a new manual payment.
+- Teacher plan purchases are one-time payments for one month; renewal is manual.
 - Courses may be free (price zero).
-- Course and lesson questions reuse the existing questions module and its supported question types and server-side answer handling; no parallel system is introduced.
-- Prices are in EGP; learners outside Egypt wait for the gateway phase unless they can pay by an accepted manual method.
+- Course/lesson practice is multiple-choice only. Exam question tables and triggers are unchanged; free-text/essay work is future work.
+- Prices are in EGP; course and plan payments use Paymob.
 - No solution can fully prevent screen recording; the product must not promise it.
 
 ## Open Questions
 
-1. Plan prices, video-hours/viewing limits for Free, Pro, and Ultra, and how a teacher's active tier is assigned or changed; commission rates and the free-priced course cap are set above.
-2. Payout schedule and minimum amount.
-3. Legal review and exact age/consent evidence, verification, and retention workflow.
-4. Tax and legal status of collecting money for teachers (needs an accountant).
-5. Terms of use, privacy policy, and content ownership policy (required before the pilot).
-6. How zero-priced course enrollment is activated without a payment request.
-7. How a teacher's active Free/Pro/Ultra tier is assigned or changed while plan prices and subscriptions remain open.
+1. Age-rule scope: all registrations (recommended; blocks Phase 1) or course actions only.
+2. Payer for ages 15–17: learner (recommended), guardian, or either; blocks Phase 3 checkout policy.
+3. Age storage: date of birth or age band (recommended age band for data minimization); blocks Phase 1 schema.
+4. Teacher terms: adopt existing platform terms or prepare new course-publisher terms for legal review (recommended new publisher-specific terms); blocks Phase 1 approval.
+5. Paymob onboarding eligibility without commercial registration/tax card: either Paymob confirms individual eligibility or requires business documentation (unverified; recommended keep test-only until written confirmation; blocks live Phase 3).
+6. Paymob Marketplace/Send teacher payouts vs operator manual payout recording: keep manual only (recommended); no block because Marketplace/Send is excluded.
+7. Refund eligibility evidence: move progress and download logging into Phase 3, or simplify to request-within-14-days (recommended simplification); blocks Phase 3 refund automation.
+8. Confirm refund-fee split after contract and real fee schedule, or let teacher bear the whole fee (recommended contract-based proportional split); blocks live financial approval.
+9. Downgrade/expiry above course limit: retain published courses and block new publishing until within limit (recommended); not blocking Phase 1.
+10. Renewal grace period: 3 days (recommended) or none/other duration; blocks Phase 3 production renewal behavior.
+11. Platform-wide video safety limit: configure a measured value or keep uploads disabled (recommended keep disabled until a value is selected; blocks video publishing/upload).
+12. Automatic teacher-plan renewal later: do not design now; evaluate recurring payment vs manual renewal (recommended manual remains) and confirm wallets. Subscription support is unverified.
+13. Upload architecture/sizes: R2 binding vs presigned direct-to-R2; prefer presigned direct-to-R2 if verified size/CORS limits allow (recommended); resolve Cloudflare request-size limits and separate video/material limits (blocks Phase 1 uploads).
+14. Revocation bound: 60 seconds (recommended) or another measured bound; blocks Phase 2 release.
+15. Cover policy: public sanitized copies vs private covers (recommended private by default); blocks Phase 1 storage contract.
+16. Markdown links/images: disallow both (recommended) or allow sanitized allowlists; blocks safe rendering contract.
+17. Paymob fee schedule: use the illustrative 2.75% + 3 EGP plus 14% VAT example or configure the actual merchant contract terms (recommended actual contract terms only; blocks live Phase 3).
+18. Payout schedule/minimum: set fixed timing and threshold or leave operator-recorded payouts unscheduled (recommended no promised schedule/minimum; does not block manual recording, blocks any scheduled payout commitment).
+19. Tax/legal collection status: obtain accountant/legal approval or defer live collection (recommended defer collection until approved; blocks live Phase 3).
+20. Teacher application intake: teacher request form or operator invitation (recommended a teacher-submitted request reviewed in `/operator`); blocks Phase 1 approval workflow.
+21. Consent evidence/retention: retain minimal evidence with scheduled deletion or retain full records indefinitely (recommended minimal evidence with a legally approved retention period); blocks real learner launch.
+22. Access-duration units: calendar months or fixed-day periods (recommended calendar months for month-based offers); blocks Phase 3 enrollment arithmetic.
+23. Exam attempt at course expiry: let an already-started attempt finish or revoke it immediately (recommended follow existing exam attempt rules and allow completion); only blocks future Phase 5 integration.
+24. Operator audit and progress visibility: define retention and whether owners can see learner progress or only the learner (recommended retain audit for the legally approved period and keep progress learner-private); blocks Phase 1 audit policy and Phase 4 owner analytics respectively.
+25. Pre-pilot privacy/content policy: use current platform policy or publish course-specific terms/privacy/content ownership rules (recommended course-specific reviewed policy); blocks real teacher content and live Phase 3.

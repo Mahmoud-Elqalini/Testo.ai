@@ -1,130 +1,89 @@
 # Contracts: Courses Pilot (Phases 1–4)
 
-This document defines externally observable server-operation contracts for implementation planning. Exact RPC names, HTTP routes, and payload types may follow repository conventions, but behavior and authorization outcomes below are required. Every operation is authenticated and server-authorized; clients cannot supply the identity or state that grants access.
+Every operation is server-authorized. IDs, roles, statuses, prices, access state, and payment outcomes supplied by a client never grant authority.
 
 ## Shared rules
 
-- Derive the actor from the verified session (`auth.uid()`); ignore/reject client-supplied actor, owner, learner, operator, or relationship IDs used as authority.
-- Use database/server time for all approval, payment, expiry, cancellation, and token checks.
-- RLS starts deny-by-default on every new table. Private tables have no broad Data API access. Privileged database functions pin an empty `search_path`, schema-qualify objects, and expose only the narrow required execute grants.
-- Mutating operations are transactional and idempotent where retries are possible. Return a stable safe error shape that does not disclose another account's course, enrollment, receipt, or payment state.
-- Sensitive operations record an audit event. Never return storage object keys, receipt URLs, provider API secrets, or durable provider asset URLs to the browser.
-- Every pilot file upload is subject to one operator-configured maximum byte size. Do not assume a default value; uploads stay unavailable until the value is configured. This limit applies per file and does not define a teacher plan/storage quota.
-- Registration enforces learner age/consent: under-15 learners use a guardian-created account and guardian consent/payment; ages 15–17 may consent themselves or through a guardian; learners under 4 are denied. Under-15 video watermark identity is the guardian email. Publishers must be at least 18 and approved. Legal review gates real use.
+- Derive the caller from the verified session. Check server time for age eligibility, payment, expiry, cancellation, and token issuance.
+- Deny by default with RLS on every new table. Operator capability is in a private table and checked server-side. The owner provisions the first capability once by service-role SQL. No UI/API can grant it.
+- `/operator` is a separate route. Operator manages teacher approval, first-course review, refund adjudication/recording, payouts, plan/configuration, free-course limits, and upload-size settings. Operator cannot review their own teacher application, course, refund, or payout.
+- Teachers accept terms (version and timestamp) and require operator approval before publishing.
+- Legal text/merchant terms and the Open Questions in `spec.md` are unresolved as listed; no operation may silently assume them.
+- Money is integer piasters. Provider credentials are server-only. Paymob types stay behind a narrow adapter.
 
-## Actor and capability matrix
+## Actor and Capability Matrix
 
-| Operation | Visitor | Unapproved account | Approved course owner | Active learner | Platform operator |
-|---|---:|---:|---:|---:|---:|
-| Read public published projection | Allow | Allow | Allow | Allow | Allow |
-| Create/edit own draft | Deny | Deny | Allow | If also approved owner | Operator status alone does not imply ownership |
-| Submit first course for review | Deny | Deny | Allow | As owner | Allow only with ownership/approval policy |
-| Review teacher/course/payment/refund | Deny | Deny | Deny | Deny | Allow with server capability and audit |
-| Read/edit private material | Deny | Deny | Own course only | Active enrolled course only | Only for explicit moderation/support task |
-| Request a paid enrollment | Deny | Deny | Cannot buy own course | Allow | Not by operator status alone |
-| Receive video grant | Deny | Deny | Own ready lesson | Active enrollment + ready lesson | No implicit grant |
-| Read/answer course or lesson question | Deny | Deny | Own course/lesson only | Active enrollment + matching course/lesson | No implicit grant |
-| Read own payment status | Deny | Own request only | Own account requests only | Own request only | Scoped operator review |
+| Operation | Visitor | Unapproved account | Approved owner | Active learner | Guardian | Platform operator |
+|---|---:|---:|---:|---:|---:|---:|
+| Read public published projection | Allow | Allow | Allow | Allow | Allow | Allow |
+| Create/edit own draft | Deny | Deny | Own only | If also approved owner | Deny | Operator status alone grants no ownership |
+| Accept teacher terms/apply | Deny | Own account | Own account | If also applicant | Deny | Cannot act for teacher |
+| Review teacher/course | Deny | Deny | Deny | Deny | Deny | Allow except self-review |
+| Read/edit course materials | Deny | Deny | Own course | Read/download only if active and allowed; edit denied | No implicit access | Explicit moderation only |
+| Purchase paid course | Deny | Eligible signed-in account | Cannot buy own | Allow | May pay subject to age/payer policy | Operator status alone does not grant buyer access |
+| Confirm payment/create enrollment | Deny | Deny | Deny | Paymob webhook only | Paymob webhook only | Cannot manually mark paid |
+| Read/answer MCQ practice | Deny | Deny | Own course authoring | Active enrollment only | Deny unless also learner | No implicit answer access |
+| Adjudicate/record refund | Deny | Deny | Deny for own course | Request own refund | If policy permits request | Allow except self-review |
+| Record payout | Deny | Deny | Cannot self-record | Deny | Deny | Allow except own payout |
+| Manage plan/configuration | Deny | Deny | Own plan purchase only | Deny | Deny | Allow |
 
-## Phase 1 operations
+The 15–17 payer policy remains open. Guardian payment for under-15 learners is required. Guardian presence never grants course access by itself.
 
-### Registration eligibility and publisher approval
+## Phase 1: Eligibility, operator, plans, authoring, materials
 
-- Deny learner registration below age 4. For ages 4–14, require guardian-created account, consent, and payment. For ages 15–17, record consent by the learner or guardian.
-- Use the guardian's email as the playback watermark for learners under 15; do not infer it from another email field.
-- Require publisher age of at least 18 and separate platform approval before publishing. Guardian, learner, and publisher are relationships/capabilities, not fixed account roles.
-- Existing signup has no age/guardian fields or checks; add first-release signup/account behavior and failing-first authorization tests. Exact age verification and consent evidence/retention remain subject to legal review.
+- Deny accounts below age 4. Under 15 requires guardian-created account, consent, and payer; ages 15–17 require learner or guardian consent. Store terms version and timestamp. Publisher must be 18+ and approved.
+- Keep a guardian-learner relation, consent record, and teacher terms acceptance separate from profile roles.
+- Owner may author only after acceptance/approval prerequisites. First course requires operator review; later course publishing follows spec. No reviewer self-review.
+- Operator route is separately authorized. Initial operator is a one-time owner-run SQL insert into a private capability table.
+- Free/Pro/Ultra values are 0/500/1000 EGP monthly, 3/15/50 paid courses, and 20%/10%/5%. Free-priced course is separate. Publish enforces paid-course cap; downgrade behavior is in Open Questions.
+- Free-price cap: one course, max 5 hours; duration enforcement waits for Phase 2 `duration_seconds`. Editing price to zero counts. Deleted-course counting default is stated in data-model.
+- Upload size and architecture are unresolved; materials remain disabled until separate size limits and R2 upload method are configured. Cover is private by default pending policy.
 
-### Teacher approval request and decision
+## Phase 2: Video and watermark
 
-The spec requires denial plus a route/instruction for unapproved creators and operator-controlled approval, but does not specify how requests are initiated or how the first operator is provisioned. Do not finalize a public contract until those details are clarified. Any eventual decision must:
+- Only approved owner may create upload session or play a ready video. Provider callbacks/status must be authenticated and cannot assign arbitrary IDs/state.
+- Learner playback is not authorized until Phase 3 enrollment exists.
+- Watermark identity is returned by server and cannot be chosen by client; under-15 uses guardian email. Use random repositioning, semi-transparent overlay, fullscreen container that includes overlay, and tamper detection that pauses playback. This is a deterrent, not prevention.
+- Validate Bunny/HLS support, token expiry, fullscreen on Android/iOS, and the 60-second recommended revoke target. If Bunny cannot do this, research.md records fallback and limitation.
 
-- bind request/review to the authenticated account and authorized operator capability;
-- prevent self-approval and client modification of approval status;
-- retain reviewer, time, and rejection reason in audit history;
-- keep denial as the default when the capability/approval record is missing.
+## Phase 3: Paymob, enrollment, MCQ, refund, payout
 
-### Course authoring
+### Course and plan payment
 
-- Create a draft using authenticated owner identity. Require approved teacher state; optional linked group must be owned by the same account.
-- Read/update/delete draft only when caller owns the course; delete is denied while active learners exist.
-- Submit first course for review; it remains hidden until operator decision. Later direct publication follows FR-002/US1 but requires a clarified rule for suspension/re-review.
-- Enforce safe Markdown and field validation on write and render. Client sanitization alone is insufficient.
-- Create/reorder lessons only under owned draft/unpublished courses. No public or learner access to drafts/in-review lessons.
-- A teacher may publish at most one zero-priced course; enforce its operator-configured 5-hour video cap. This is distinct from the Free plan tier.
+1. Eligible learner selects purchase. Server creates Paymob order/intention and redirects to Paymob checkout. Plan purchase uses the same flow as a one-time monthly payment.
+2. Paymob webhook authenticity is verified as official docs require. The verified event is processed idempotently, including duplicate, late, and out-of-order delivery; a reconciliation job checks gateway status.
+3. Only a verified successful event creates paid enrollment. Browser return never creates access. While webhook is late, show “payment being confirmed”.
+4. States: pending, paid, failed, expired, refunded. A zero-priced course auto-enrolls with no payment or ledger sale.
+5. Test against Paymob TEST account. Switch to live only after all flows are confirmed and Paymob merchant verification is complete. Individual onboarding without commercial registration/tax card is unverified and open.
 
-### Private materials
+### Enrollment and access
 
-- Initiate upload only for an owned course/lesson and allowed type/size; complete/finalize operation verifies provider object state before marking ready.
-- In Phase 1, issue short-lived read/download URLs only to the course owner after a fresh ownership check; deny all non-owners without enrollment-state checks. Phase 3 adds the active-enrollment learner path after its schema and denial tests exist. Owner's `download_allowed` control determines learner material download. Do not return raw bucket URLs.
-- Receipt objects use a separate access check: submitting learner or platform operator only.
+- Paid course access requires successful payment and current active enrollment. Pending/failed/expired/refunded do not grant access.
+- Scheduled job flips expired state; every access check also compares server time. Unique current-enrollment constraint covers only non-expired rows. Renewal creates a new immutable row; early renewal begins at prior end, after expiry at confirmation.
+- Owner deletion is blocked while active enrollments exist. Operator takedown is separate and stops access, including unlimited access; refund is separately reviewed. Teacher suspension blocks new sales/publication but does not stop existing learners unless course is taken down.
 
-## Phase 2 video operations
+### Course MCQ practice
 
-### Upload and processing
+- Separate course-question and course-answer tables; exam `questions`, exam `answers`, and migration 0024 trigger remain unchanged. Course owner only authors.
+- Server checks active enrollment before returning learner-safe MCQ or accepting answer. Correct choice never appears before submission; evaluate server-side and return feedback after submission. Persist answer; same retry is idempotent. Essay/short-answer is future work.
 
-- Create a provider upload session only for an approved owner and owned lesson. The session is short-lived and bound to that lesson and server-created provider asset.
-- Provider callbacks/status reconciliation are authenticated and cannot set an arbitrary course/lesson/provider ID.
-- Lesson video can become publish-ready only when provider processing reports ready. Failed/incomplete uploads remain visible as non-ready state and are not playable.
+### Refunds, payout, and ledger
 
-### Playback grant
+- Refund request is a distinct entity; operator adjudicates. Teacher cannot review own application/course/refund/payout. Refund window remains 14 days. Whether eligibility uses Phase 3 progress/download logs or a simplified rule is open and blocks implementation of eligibility decisions.
+- Approved refund is issued through Paymob and ledgered after verified result. Teacher payout is manually recorded by an operator in Phase 3. Paymob Marketplace/Send is out of scope pending research.
+- Sale: `net = price - gateway_fee`; `commission = plan_rate × net`; teacher share is the remainder. Gateway fee rate is configured and snapshotted. Half-up to piaster for fee/commission; integer piasters throughout. Sign convention: positive platform credit, negative platform debit; balanced entries sum to zero.
+- Sale earnings become payable only after the 14-day refund window closes.
+- Illustrative fee only, confirm contract: 2.75% + 3 EGP plus 14% VAT on fee. For 500 EGP, fee 19.10, net 480.90. Free commission/share 96.18/384.72; Pro 48.09/432.81; Ultra 24.05/456.85.
+- Inside refund window, reverse the full sale. Fee loss split: platform bears plan rate × fee, half-up; teacher bears remainder, deducted from future payable and may carry negative. After payout, refund is negative next-payable adjustment. Example on fee 19.10: Free platform/teacher 3.82/15.28; Pro 1.91/17.19; Ultra 0.96/18.14. Confirm contract split; whole-fee-to-teacher is an open alternative.
 
-Input: lesson/video asset identifier. No caller-supplied learner, owner, expiry, or active status.
+## Phase 4: Public catalog and progress
 
-In Phase 2, allow only the authenticated course owner with an available ready lesson; deny all non-owners without enrollment-state checks because enrollment schema is not available yet. Phase 3 tests and extends the allow path to an actively enrolled learner after adding enrollment schema, with current server time inside finite enrollment bounds. Return a provider capability with short expiry, scoped asset/domain, and required watermark identity. Never return a video download capability. Validate token expiry against HLS manifests and segments.
+- Public catalog/search return real published courses only and no private fields. Progress/resume begins here; progress never grants exam access.
 
-## Phase 3 payment and enrollment operations
+## Phase 5: Course-linked exams (future only)
 
-### Create payment request
+Requires a new approved spec and must preserve existing exam permission, timing, session, answer-key secrecy, and grading rules. Course enrollment alone never grants exam access.
 
-- Require authenticated learner and published course; deny owner self-purchase.
-- Capture exact current price, currency, and duration snapshot; concurrent duplicate submissions yield at most one pending request. The website displays instructions and accepts transfer reference plus receipt.
-- Return payment instructions from server-controlled configuration and a pending status. A pending request never grants media/material/question/exam access. Keep manual instruction/receipt/review behavior behind a small payment boundary so a future gateway can use the same enrollment/ledger operations; no gateway settlement is enabled in the first release.
-- Receipt submission stores a private object and transfer reference. A reused normalized reference is flagged; it cannot be approved twice.
+## Open questions and phase mapping
 
-### Operator review
-
-- Approve/reject requires current operator capability, a pending request, and an audit reason where rejection occurs.
-- Approval is atomic/idempotent: verifies no conflicting duplicate approval, writes immutable price/commission/share snapshots and ledger entries, creates one enrollment whose start is approval server time, and records the decision.
-- Rejection grants no access, records the reason, and allows a new request according to the product flow.
-- Use configurable plan commission defaults Free 20%, Pro 10%, Ultra 5%; snapshot the effective rate and seller plan tier per approved sale. Tier assignment/upgrade behavior remains open while plan prices are undecided. Do not enable real financial approval until rates, legal, and collection gates are approved.
-
-### Access, expiry, cancellation, refund
-
-- Every protected request checks status and `starts_at <= server_now < ends_at`; unlimited access uses explicit null end under approved rules. Never rely only on a background expiry job.
-- Phase 3 extends active-enrollment checks to question list and answer submission. Only after that check may the server return a safe question projection without `correct_choice` or `reference_answers`. Validate/evaluate answers server-side and return feedback only after submission. Do not bypass the existing exam attempt/session security or create a second question system.
-- Phase 3 adds active-enrollment checks to protected material/video grants and supplies the authenticated course detail/purchase view and learner lesson navigation. A learner can request a course, receive no access while pending, and navigate/play after approval. Public catalog/search are not prerequisites and remain Phase 4.
-- Renewal starts at existing finite end when renewal occurs before expiry; snapshots remain immutable.
-- Course owner cancellation requires a reason, audits the action, and denies future grants immediately while preserving progress/history. Course removal and owner cancellation without learner violation are refund-eligible.
-- A refund is also eligible if requested within 14 days with less than 20% watched and no course materials downloaded. Legal review must approve the policy before real payment/refund processing. The operator records each approved refund as an append-only ledger entry; no automatic refund is performed.
-
-### Append-only ledger
-
-- Application callers have no UPDATE/DELETE privilege. Approved operations append typed, traceable, immutable entries; corrections are compensating entries.
-- Phase 3 reconciliation compares sale, commission, teacher-share payable, learner refund, and teacher payout entries and identifies missing/duplicate source records. It cannot rewrite history. The operator records learner refunds and teacher payouts as append-only entries in the first release. Payout schedule and minimum remain open; recording does not imply either.
-- Exact debit/credit sign convention and treatment of fees/taxes require accountant review before money processing.
-
-### Course and lesson questions
-
-- Reuse the existing question module and MCQ/essay question format. Extend question scope to a course or its lesson; do not add a second question table/editor/service.
-- Before listing or accepting an answer, verify the question's course/lesson relationship and require authenticated course ownership or an active learner enrollment checked against server time.
-- Return a student-safe projection without correct choice/reference answers. The answer path validates and evaluates on the server and returns feedback only after submission. Tests prove keys are unavailable before submission and inaccessible to pending, expired, cancelled, unrelated, and anonymous callers.
-- Current exam questions remain exam-owner-managed and exam-attempt/session-gated; course enrollment never grants exam access.
-
-## Phase 4 public catalog and progress
-
-### Catalog and search
-
-- Return only real published courses with approved public fields. Exclude synthetic 006 fixture records once real course source is active; do not show fixtures in production.
-- Search returns the same public projection, with stable pagination/rate limits as repository conventions require. A private course ID yields no private metadata.
-- Course detail may show current published price and duration. Do not disclose enrollment lists, payment status, private material/video identifiers, or operator review data.
-
-### Progress
-
-- Update progress only for the authenticated learner with active enrollment and a lesson in that course. Bound progress values to the confirmed video duration; do not accept completion solely from a client boolean.
-- Learner can read own progress. Owner access must be limited to any explicitly approved teaching use; default to no broader learner progress disclosure.
-- Expiry/cancellation blocks subsequent content access but preserves progress records.
-
-## Required denial and concurrency cases
-
-For each operation, tests cover anonymous caller, unrelated account, owner/non-owner, operator/non-operator, approved/unapproved teacher, pending/active/expired/cancelled enrollment, wrong course/lesson relationship, stale token, duplicate retry, and concurrent duplicate where applicable. Row-level security tests prove both authorized use and unauthorized denial. No migration or endpoint is considered complete with allow-only tests.
+Phase 1: age-rule scope, payer for ages 15–17, age-band vs DOB, terms text, cover policy, upload architecture/sizes, Markdown link/image policy, and platform safety-limit default. Phase 2: revoke bound and Bunny behavior. Phase 3: Paymob individual merchant onboarding, Marketplace/Send, refund data source/fee allocation, renewal grace period, downgrade/expiry behavior, contractual fee schedule, and future automatic renewal/wallet support. Options and recommendations are in `spec.md`. Future course-exam linking and automatic recurring plan billing are outside Phases 1–4.

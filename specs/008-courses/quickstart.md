@@ -1,65 +1,55 @@
 # Quickstart: Courses Pilot Planning and Operations
 
-This is a planning checklist, not an implementation or migration script. Do not accept real learner payments until the pre-pilot gates below are resolved and reviewed.
+This is a planning checklist, not an implementation script. Live payments remain disabled until legal, finance, Paymob verification, and open policy gates are resolved.
 
-## Prerequisites and decisions
+## Before Phase 1
 
-1. Confirm this checkout is on branch `008-courses` and inspect `git status`; preserve any unrelated working-tree changes.
-2. Read `spec.md`, `research.md`, `plan.md`, [data-model.md](./data-model.md), and [courses-pilot.md](./contracts/courses-pilot.md).
-3. Treat the approved minimum age/guardian policy and refund criteria as pending legal review before accepting real learners/payments. Keep plan prices, Free/Pro/Ultra video-hour and viewing limits, tier assignment, payout schedule/minimum, tax/legal collection status, and terms/privacy/content ownership open. Commission defaults (20%/10%/5%) are configurable and snapshotted per sale; do not invent plan prices or limits.
-4. Define secure first-operator provisioning and teacher approval request/review flow. Confirm the current account identity remains role-free.
-5. Set approved pilot policy for materials/receipts and consent retention, allowed upload formats, one operator-configured maximum size per uploaded file, video access expiry, guardian email watermark disclosure, transfer-reference handling, and free-priced course enrollment before final contracts. Do not invent an upload-size value; keep uploads disabled until configured.
+1. Confirm branch `008-courses`; inspect and preserve unrelated working-tree changes.
+2. Review `spec.md`, `plan.md`, `research.md`, `data-model.md`, `tasks.md`, and [courses-pilot.md](./contracts/courses-pilot.md).
+3. Resolve registration scope, payer policy for ages 15–17, age-band vs DOB, teacher legal terms, cover policy, upload architecture/sizes, Markdown links/images, and platform-wide video safety default. Do not invent values.
+4. The project owner provisions the first operator once using service-role SQL to insert the user ID in the private capability table. Verify no UI/API grants operator capability. Then verify `/operator` server-side authorization and self-review denials.
+5. Set plan rows: Free 0 EGP/month, 3 paid courses, 20%; Pro 500 EGP/month, 15, 10%; Ultra 1000 EGP/month, 50, 5%. All new teachers default to Free. The one free-priced course (max 5 hours) is separate.
+6. Teacher accepts terms version/timestamp and operator approves teacher before publication. Do not use real learner data before legal review.
 
-## Accounts and setup timing
+## Phase 1: Eligibility, operator, plans, authoring, materials
 
-| When | Account/action | Required configuration (server-only unless marked public) | Cost to budget |
-|---|---|---|---|
-| Before Phase 1 shared storage testing | Existing Supabase project; create Cloudflare account and R2 Standard bucket with private access. Create scoped credentials, not an account-wide browser key. | `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_S3_ENDPOINT`. Existing Supabase keys remain as already configured; service-role key must stay server-only. | R2 Standard first 10 GB-month and 1m Class A/10m Class B ops monthly free; then $0.015/GB-month, $4.50/million Class A, $0.36/million Class B. Egress free. |
-| Only when Phase 2 starts | Create Bunny account/library and begin the 14-day no-card trial. Configure private library, token authentication, allowed domains, direct file protection. Test Egypt fixed/mobile and HLS token expiry before accepting real video traffic. | `BUNNY_STREAM_LIBRARY_ID`, `BUNNY_STREAM_API_KEY`, `BUNNY_STREAM_TOKEN_AUTH_KEY`; playback hostname can be client-visible if needed, but no signing/API key can be. | 14-day trial; then $1 monthly minimum, storage from $0.01/GB, standard MENA delivery $0.06/GB or volume network from $0.005/GB. No encoding/player/security fee listed. Optional Enterprise DRM is not included in pilot cost. |
-| Before Phase 3 payment requests | Establish platform-owned wallet/InstaPay receiving accounts and operator access. Confirm accountant/legal review and published payment/refund terms. Do not connect personal teacher accounts unless explicitly approved by legal/finance policy. | Payment instructions are operator-managed server configuration/database content; no client-settled payment secret. Keep receipt access behind server checks. | Account fees/transfer fees were not provided in research and depend on selected provider/account terms; get written fee schedule before launch. |
-| Before Phase 4 public catalog | Enable alerts and review real R2/Bunny usage and access logs. Verify published public projection and clean removal of 006 development fixture from production responses. | Same R2/Bunny server secrets; no new client-exposed credentials. | Usage dependent; no defensible fixed monthly estimate until uploaded GB and watch-delivery GB are measured. |
+- Verify under-4 denial; guardian-created/consented/payer flow under 15; learner or guardian consent at 15–17; publishers at least 18 and approved.
+- Check consent and teacher terms versions/timestamps, guardian-learner link, and guardian watermark identity for under-15 learner.
+- Check operator capability, `/operator` actions and no self-review for teacher application/course/refund/payout.
+- Check course authoring, first-course review, safe Markdown, owner-only materials, plan/configuration records, paid-course limits, and free-priced course count.
+- Upload implementation is blocked until Cloudflare Workers R2 binding vs presigned direct-to-R2, CORS/request size constraints, separate material/video limits, and cover visibility are resolved.
+- For test-first SQL security, create tables with RLS enabled and no policies; authorized allow-tests must fail because the policy is absent. A missing relation failure is not valid red evidence.
 
-Pricing snapshots are from 2026-11-30 planning research: [Bunny Stream](https://bunny.net/pricing/stream/), [Cloudflare R2](https://developers.cloudflare.com/r2/pricing/). Recheck prices, trial conditions, taxes, currency conversion, and account eligibility before purchase. Existing Supabase/app hosting costs are not itemized here because they are already provisioned and no pricing tier/usage is specified.
+## Phase 2: Video and watermark
 
-## Phase release walkthrough
+- Start a Bunny trial only when Phase 2 starts. Validate ready/failed processing, protected HLS access, tokens on manifests and segments, and Android/iOS playback/fullscreen.
+- Verify server-returned identity overlay, random repositioning, semi-transparency, fullscreen container and tamper-pause behavior. For under-15, identity is guardian email. This deters casual removal; it cannot prevent removal or recording.
+- Validate 5-hour free-course cap using provider-confirmed `duration_seconds` here, not Phase 1.
+- Measure revocation and target 60 seconds unless trial evidence supports another value. Record any Bunny limitation and fallback in `research.md`.
 
-### Phase 1: Eligibility, approval, authoring, and materials
+## Phase 3: Paymob, learner access, MCQ, refunds, payouts
 
-- Configure R2 private bucket and verify no public object path is reachable.
-- Use test accounts for operator, approved owner, unapproved account, unrelated account, and learner.
-- Test age eligibility: under-4 denial; guardian-created/consented account and payer for under-15; learner-or-guardian consent at 15–17; publisher at least 18 and approved. Verify under-15 watermark uses guardian email. Do not enable real use before legal signoff.
-- Complete first-operator provisioning and teacher request/review policy before enabling review screens.
-- Confirm owner-only draft/lesson writes, same-owner optional group link, safe Markdown, one zero-priced course per teacher and configurable 5-hour cap, upload state, owner-only short-lived object access, and receipt privacy.
-- Run failing-first then green logic/RLS tests; capture EN/AR, both themes, RTL/LTR desktop/mobile visual review before deploy.
+- Use Paymob TEST account only. Server creates order/intention and redirects to Unified Checkout. A verified Paymob webhook is the only source of payment confirmation; browser return gives no access.
+- Verify HMAC per official Paymob docs, duplicate/late/out-of-order callback idempotency, reconciliation against gateway status, and “payment being confirmed” state.
+- Test one-time monthly plan purchases through the same Paymob flow. Renewal is manual; email reminders at 7 days and 1 day before expiry; recommended grace period is 3 days, pending decision.
+- Test enrollment state, expiry scheduled job plus access-time check, immutable renewal row, course takedown (including unlimited access), and teacher suspension behavior.
+- Test MCQs using separate course tables. Verify exam questions, exam answers, and migration 0024 trigger are unchanged; authoring is owner-only; answer is server-evaluated and retries do not expose correct choice.
+- Resolve refund eligibility data source before implementation. Verify distinct operator adjudication, Paymob refund and fee allocation, integer-piaster ledger, manual payout recording, negative carry-forward, and no self-review.
+- Live use requires confirmed Paymob merchant verification, legal/finance approval, fee contract, and resolution of blocking Open Questions. Individual onboarding eligibility and wallet recurring support remain unverified until Paymob confirms.
 
-### Phase 2: Video
+## Phase 4: Public catalog and progress
 
-- Start the Bunny trial at phase start. Use non-sensitive sample videos.
-- Measure start time in Egypt on fixed/mobile connections and outside Egypt; compare network tiers if available.
-- Verify provider tokens expire for the master playlist and every HLS segment, direct downloads are blocked, and the guardian email watermark is supported for learners under 15.
-- Confirm interrupted, processing, and failed assets cannot be published/played. Record monthly storage and delivered GB baseline.
-- Verify the one configured per-file size ceiling applies to video uploads. Phase 2 playback is owner-only; learner playback remains denied until Phase 3 adds enrollment schema, tests, and authorization.
+- Verify only real published courses appear in catalog/search and no private metadata or synthetic fixture appears in production.
+- Test progress/resume, privacy, expiry persistence, and no exam authorization side effect. Authenticated purchase and lesson navigation were delivered in Phase 3.
+- Review Arabic/English, RTL/LTR, light/dark, responsive widths, keyboard/focus, loading/empty/error states, and Manjam shared tokens.
 
-### Phase 3: Manual website payment, learner access, questions, refunds, and payouts
+## Money examples
 
-- Do not enable real payment approval until legal/finance, age/consent, payment accounts, commission configuration, refund policy, and terms are approved.
-- Exercise pending, duplicate reference, rejection/retry, approval retry/concurrency, renewal, finite/unlimited expiry, owner cancellation, each refund condition, manual refund and payout recording with test records.
-- Verify no access before approval, after expiry, or after cancellation; tokens stop within the accepted short bound.
-- Exercise the authenticated course detail/request journey through approval to lesson navigation, playback, and course/lesson questions without depending on public catalog/search. Prove question keys remain hidden until answer submission and active enrollment is required for list/answer operations.
-- Reconcile sale/commission/share/refund/payout postings to append-only ledger entries. Manual payout recording does not establish a schedule/minimum. Do not use test receipts as real transaction evidence.
-
-### Phase 4: Public catalog, search, and progress
-
-- Verify only published courses appear on public home/search; test draft/unpublished IDs and private metadata for zero disclosure.
-- Verify no synthetic 006 course seed appears in production or overrides live records.
-- Confirm progress is private, bounded, persists after expiry/cancellation, and does not serve as an exam permission.
-- Public catalog/search are introduced here; authenticated course detail, purchase entry, and learner lesson navigation are Phase 3 capabilities.
-- Review responsive UI, empty/loading/error states, Manjam token use, and English/Arabic across both themes and directions.
+All values are integer piasters; fee/commission use half-up rounding and teacher share is the remainder. Illustrative only pending Paymob contract: fee 2.75% + 3 EGP plus 14% VAT on fee. For 500 EGP, fee 19.10 and net 480.90. Free commission/share: 96.18/384.72; Pro: 48.09/432.81; Ultra: 24.05/456.85. Refund fee split on fee 19.10: Free platform/teacher 3.82/15.28; Pro 1.91/17.19; Ultra 0.96/18.14.
 
 ## Test and release evidence
 
-- For each logic item: commit the failing test, run it and record the expected failure, then implement, rerun focused tests, and run affected suites.
-- Every RLS migration has an unauthorized-denial test. Verify every new table has RLS and explicit intended grants.
-- Never use the service-role key in browser code. Scan build output and source for privileged credentials.
-- Keep phase evidence with migration/test commit: schema/catalog inspection, security matrix, provider trial notes, usage figures, reconciliation, and visual screenshots.
-- Phase 5 course-exam links and Phase 6 plan prices/subscriptions require future approved scope; course questions, commissions, refunds, and manual payout records are first-release scope.
+- For each logic item, record red failure for intended missing behavior, then implementation and green result. RLS red tests use existing tables with RLS but no policies or valid fixtures.
+- Confirm all tables have RLS and intended grants; operator self-review is denied; Paymob callbacks are authentic and idempotent.
+- Keep Paymob keys server-only. The course checkout uses Paymob's verified callback flow.
+- Future course-exam linking and automatic recurring plan billing require new approved scope. Essay/short-answer practice remains future work.
