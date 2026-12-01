@@ -28,7 +28,7 @@ Identity FK is `auth.users.id`. No fixed account role is introduced. Add a priva
 |---|---|---|---|
 | `id uuid` | PK | Public-safe plan projection only; writes operator-only | Active/inactive; operator-controlled |
 | `code text` | Unique, indexed | Same | Free/Pro/Ultra identifiers are established in spec |
-| `monthly_price_piasters bigint`, `paid_course_limit integer`, `commission_rate_basis_points integer` | Nonnegative; commission range constrained | Same | Plan values in spec; effective plan snapshotted per sale |
+| `monthly_price_piasters bigint`, `paid_course_limit integer`, `video_hour_cap_hours integer`, `commission_rate_basis_points integer` | Nonnegative; commission range constrained | Same | Plan values in spec; effective plan snapshotted per sale |
 | `created_at`, `updated_at timestamptz` | Server timestamps | Same | Updated only by operator operation |
 
 ### Configuration
@@ -39,7 +39,7 @@ Identity FK is `auth.users.id`. No fixed account role is introduced. Add a priva
 | `key text`, `value jsonb` | `key` unique; index on key | Operator-only reads/writes; public projections are explicitly allow-listed | Versioned change captured in Audit Record |
 | `updated_at timestamptz`, `updated_by uuid` | FK → auth user | Server-only mutation | Operator changes value; value bounds/configured status require validation |
 
-Configuration includes gateway fee rate/fixed fee; Free/Pro/Ultra total video-hour caps (20/100/500 hours); material/video upload maximums (50 MB/2 GB); monthly payout schedule and minimum (200 EGP); and other explicitly operator-configurable settings. The free-priced course's maximum 5 video hours counts toward the configured plan total. Keys include `plan_video_hour_caps`, `material_max_size_mb`, `video_max_size_gb`, `payout_frequency`, and `payout_minimum_piasters`. Values awaiting legal/provider verification remain gated as stated in spec.
+Configuration includes gateway fee rate/fixed fee; material/video upload maximums (50 MB/2 GB); monthly payout schedule and minimum (200 EGP); and other explicitly operator-configurable settings. Per-plan video-hour caps live only on Plan. The free-priced course's maximum 5 video hours counts toward that plan total. Keys include `material_max_size_mb`, `video_max_size_gb`, `payout_frequency`, and `payout_minimum_piasters`. Values awaiting legal/provider verification remain gated as stated in spec.
 
 ### Guardian-Learner Link
 
@@ -48,6 +48,8 @@ Configuration includes gateway fee rate/fixed fee; Free/Pro/Ultra total video-ho
 | `id uuid` | PK | Linked guardian/learner may read their permitted relationship projection; writes through authorized registration flow | Pending/active/revoked; exact verification is open |
 | `guardian_user_id uuid`, `learner_user_id uuid` | FKs → auth users; unique pair; no self-link | No unrelated account access | Created with guardian flow; revocation recorded, history retained per policy |
 | `relationship_type text`, `created_at timestamptz`, `revoked_at timestamptz?` | Relationship vocabulary requires review | Minimize exposure | Server timestamps |
+
+An under-15 learner's login email is a unique guardian-controlled alias, unique among login emails. Prefer a plus-address when the email provider supports aliases. If aliases are unsupported, do not create the learner account until a supported unique guardian-controlled alias is available. Resolve the guardian's primary account email through this link for the under-15 video watermark; never use the child's alias as the watermark identity.
 
 ### Consent Record
 
@@ -80,15 +82,17 @@ Consent evidence is limited to who consented, terms version, and timestamp. Keep
 
 | Column | Keys / constraints / index | RLS summary | States / transitions |
 |---|---|---|---|
-| `id uuid` | PK | Owner/operator access; public reads published projection only; learners via enrollment | Draft → in_review → published → unpublished; operator takedown immediately blocks access and refund review remains separate |
+| `id uuid` | PK | Owner/operator access; public reads published projection only; learners via enrollment | Lifecycle is enforced by the status column below |
 | `owner_id uuid` | FK → auth users; indexed; immutable after creation | Owner scoped | Set from verified identity |
 | `linked_group_id uuid?` | FK → existing groups; index; same owner constraint | Group relationship grants no course access | Nullable link only |
 | `title text`, `description text?`, `cover_asset_id uuid?`, `public_cover_asset_id uuid?` | Required title; asset FKs → Course Asset; links/images disallowed in Markdown | Draft/original cover private; public projection returns sanitized derivative only | Publish generates/sets sanitized derivative; unpublish/takedown removes it from public projection |
 | `price_piasters bigint`, `currency text` | Nonnegative; currency EGP in pilot | Public current offer; immutable order snapshot elsewhere | Offer edits affect only orders created afterward |
 | `access_duration_months integer?`, `unlimited_access boolean` | Nonnegative; finite duration in calendar months | Public offer fields | Finite calendar-month duration or unlimited |
+| `status text` | CHECK status IN (draft, in_review, published, unpublished, taken_down); indexed with owner | Server controlled; public projection only for published and not deleted | Allowed lifecycle transitions follow review/publish/takedown operations; taken_down blocks access immediately |
+| `taken_down_at timestamptz?`, `taken_down_by uuid?`, `takedown_reason text?`, `deleted_at timestamptz?` | Actor FK; indexes for takedown/deleted queries | Operator-only writes; exclude deleted rows from normal projections | Soft delete only; hard delete prohibited after an enrollment exists or while free-course counting applies |
 | `first_course_reviewed_at timestamptz?`, `created_at`, `updated_at`, `published_at timestamptz?` | Server timestamps; owner/status index | Server controlled | First-course gate per spec |
 
-Course takedown stops access immediately for finite and unlimited enrollments. Refunds are reviewed separately under the refund process. Deletion remains blocked while active enrollments exist. At most one zero-priced course per teacher; its maximum 5 video hours count toward the teacher's configured total plan-hour cap.
+Course takedown stops access immediately for finite and unlimited enrollments. Refunds are reviewed separately under the refund process. Soft deletion is used rather than hard deletion. Hard delete is prohibited once any enrollment exists or free-course counting applies. At most one zero-priced course per teacher; its maximum 5 video hours count toward the teacher's Plan `video_hour_cap_hours`. Soft-deleted free-priced courses continue to count toward the one-free-course cap.
 
 ### Lesson
 
@@ -109,19 +113,20 @@ Course takedown stops access immediately for finite and unlimited enrollments. R
 | `kind text` | Original cover/public cover derivative/material/video; check constraint | Original covers/material/video private; only sanitized published derivative public | Purpose is fixed at creation |
 | `storage_provider text`, `provider_object_key text`, `derived_from_asset_id uuid?` | Private mapping; provider/key unique as applicable; derivative FK to source asset | Private mapping never exposed as authorization input; public derivative uses allow-listed public projection | Materials use presigned direct-to-R2; video uses Bunny direct upload; sanitized derivative created on publish |
 | `download_allowed boolean`, `created_by uuid` | Creator FK; server attribution | Download setting enforced server-side | Owner-controlled setting |
-| `state text`, `created_at`, `updated_at timestamptz` | State/index by course | Access only when ready | Uploading → ready/failed → deleted |
+| `state text`, `created_at`, `updated_at timestamptz` | State/index by course; state check includes `rejected_over_limit` | Access only when ready | Uploading → processing → ready/failed/rejected_over_limit → deleted; over-limit rejection keeps lesson not publish-ready |
 
 ### Video Metadata (spec entity “Video Asset”)
 
 | Column | Keys / constraints / index | RLS summary | States / transitions |
 |---|---|---|---|
-| `id uuid` | PK | Owner metadata; learner gets only short-lived playback grant after fresh check | Uploading → processing → ready/failed/deleted |
+| `id uuid` | PK | Owner metadata; learner gets only short-lived playback grant after fresh check | Uploading → processing → ready/failed/rejected_over_limit/deleted |
 | `course_asset_id uuid` | FK → Course Asset; unique | Same | One video metadata record per asset |
 | `provider text`, `provider_asset_id text` | Provider ID private; unique within provider | Never sent as authorization token | Bunny direct upload; provider-neutral contract |
-| `duration_seconds integer?`, `processing_error text?` | Nonnegative; server/provider-confirmed | Owner-safe error projection | Updated only from trusted provider reconciliation |
+| `duration_seconds integer?`, `processing_error text?` | Nonnegative; server/provider-confirmed | Owner-safe error projection | Updated only from trusted provider reconciliation; after processing confirms duration, cap enforcement can reject as `rejected_over_limit` |
+| `status text` | CHECK status IN (uploading, processing, ready, failed, rejected_over_limit, deleted); index by status | Owner sees localized status/message; playback only when ready | Count toward plan cap only when ready and non-deleted; unpublished-course and free-priced-course videos count |
 | `created_at`, `updated_at`, `ready_at timestamptz?` | Server timestamps | Same | State timestamps |
 
-Access grants are revoked within 60 seconds after cancellation, takedown, or expiry. Total plan video hours use provider-confirmed duration across the teacher's courses; the single free-priced course contributes to the same total.
+When trusted provider processing completes and confirms `duration_seconds`, enforce the teacher's Plan `video_hour_cap_hours`. Count only ready, non-deleted videos across all courses, including unpublished courses and free-priced courses. An over-cap video is `rejected_over_limit`, the owner receives a localized message, and the lesson cannot be publish-ready. Access grants are revoked within 60 seconds after cancellation, takedown, or expiry.
 
 ### Operator Capability (spec Key Entity)
 
@@ -147,6 +152,8 @@ See the shared Platform Operator Capability section above; it supplies the opera
 |---|---|---|---|
 | `id uuid` | PK | Buyer reads own order; operator limited support projection; provider secrets hidden | created → pending → paid/failed/expired/refunded |
 | `buyer_user_id uuid` | FK → auth users; index | Own order only | Set from auth, including guardian payer where permitted |
+| `beneficiary_learner_user_id uuid?` | FK → auth users; required for course purpose; null for teacher-plan purpose | Learner projection follows enrollment policy | Course enrollment beneficiary is fixed at order creation |
+| Buyer/beneficiary authorization | Cross-row database constraint/trigger checks buyer is beneficiary or linked guardian; ages 15–17 allow learner or linked guardian. Under-15 requires guardian payer. | Server validates age/guardian link at order creation; webhook cannot change beneficiary | For teacher-plan purpose beneficiary is null; verified course-payment webhook enrolls the stored beneficiary learner |
 | `purpose text`, `course_id uuid?`, `plan_id uuid?` | FKs; exactly one target by purpose constraint | Own order | Course or teacher-plan purchase |
 | `price_piasters bigint`, `currency text`, `access_duration_snapshot jsonb?` | Nonnegative; immutable at creation | Own order | Price at order creation applies if offer changes later |
 | `provider text`, `provider_order_id text?`, `provider_transaction_id text?` | Unique provider identifiers when present | Server-only mapping except safe status | Never accept browser return as payment authority |
@@ -179,12 +186,12 @@ Email Outbox events in scope: plan reminders at 7 and 1 days before expiry, teac
 | Column | Keys / constraints / index | RLS summary | States / transitions |
 |---|---|---|---|
 | `id uuid` | PK | Learner and course owner through authorized projection; operator as needed | active → expired/cancelled/refunded; course takedown independently blocks access |
-| `course_id uuid`, `learner_user_id uuid` | FKs; index; uniqueness policy for current enrollment requires review | Same | No self-purchase; concurrent activation idempotent |
+| `course_id uuid`, `learner_user_id uuid` | FKs; indexed; partial unique index `(course_id, learner_user_id) WHERE status = 'active'` | Same | No duplicate active enrollment; concurrent activation idempotent |
 | `payment_order_id uuid?` | FK → Payment Order; unique when present | Same | Null for zero-price enrollment |
 | `source text`, `price_paid_piasters bigint`, `currency text` | Nonnegative, immutable snapshots | Same | Paid order or zero-priced source; no sale ledger event for zero price |
 | `starts_at timestamptz`, `ends_at timestamptz?` | Index; null only for explicit unlimited | Server-time access check | Starts at confirmation, or prior end for early renewal |
-| `status text`, `cancelled_at timestamptz?`, `cancel_reason text?` | State check/index | Server controlled | Operator takedown immediately denies access; refund decision separate |
-| `created_at`, `updated_at timestamptz` | Server timestamps | Same | State changes audited |
+| `status text`, `cancelled_at timestamptz?`, `cancel_reason text?` | State check/index; partial unique active index on course/learner | Server controlled | Scheduled job flips expired rows; every access compares server time; renewal inserts a new immutable row; takedown immediately denies access; refund decision separate |
+| `created_at`, `updated_at timestamptz` | Server timestamps | Same | State changes audited; renewal inserts a new immutable row |
 
 ## Phase 3b: refunds, payouts, and MCQ practice
 
@@ -204,18 +211,21 @@ Email Outbox events in scope: plan reminders at 7 and 1 days before expiry, teac
 |---|---|---|---|
 | `id uuid` | PK | No client writes; teacher/payee reads a derived balance statement; operator/finance read by capability | Immutable; corrections are new compensating entries |
 | `journal_id uuid` | Index/group key; all entries in a journal event must sum to zero | Server operation only | One financial event per journal |
-| `account text` | Check: `payment_clearing`, `platform_revenue`, `teacher_payable`, `gateway_fee_expense` | No direct client access | Account class identifies party/account dimension |
+| `journal_type text` | CHECK: `sale`, `fee_settlement`, `gateway_payout_received`, `refund`, `refund_fee_allocation`, `payout`, `platform_top_up` | Server only | Identifies the balanced financial event represented |
+| `account text` | Check: `payment_clearing`, `platform_cash`, `platform_revenue`, `teacher_payable`, `gateway_fee_expense`, `platform_funding` | No direct client access | Account class identifies party/account dimension |
 | `teacher_user_id uuid?`, `course_id uuid?`, `learner_user_id uuid?` | FKs; contextual indexes | Restricted projections | Required for teacher payable context where relevant |
 | `payment_order_id uuid?`, `enrollment_id uuid?`, `refund_request_id uuid?`, `payout_id uuid?`, `reverses_entry_id uuid?` | FKs; idempotency uniqueness by event/source/account | Server only | Links source and reversal/compensation |
 | `amount_piasters bigint`, `currency text` | Signed; EGP pilot; integer piasters | Server only | Positive = debit; negative = credit; each journal sums exactly zero |
 | `plan_code_snapshot text?`, `commission_rate_bps integer?`, `gateway_fee_piasters bigint?` | Immutable source snapshots | Restricted | Sale values captured at order/payment confirmation |
 | `eligible_at timestamptz?`, `recorded_at timestamptz`, `recorded_by uuid?` | Indexed for payable maturity; actor FK | Server-generated | Eligibility time is sale time + 14 days; payout includes only matured sales older than 14 days; posting remains immutable |
 
-**Balancing rule (single rule):** every journal event's signed entries sum to zero. No batch is required to sum to the captured price; account balances are the signed sums of their entries. For a 500 EGP sale with Free terms, create one sale journal: payment clearing `+50,000`, platform revenue `-11,528`, teacher payable `-38,472` piasters; total `0`. Platform revenue includes the captured gateway fee amount; after fee settlement it nets to the 9,618-piaster commission. For the illustrative 1,910-piaster gateway fee, a separate fee-settlement journal debits gateway fee expense `+1,910` and credits payment clearing `-1,910`; total `0`. The resulting teacher payable is 38,472 piasters, subject to maturity and later adjustments. Fee/commission values and shares are snapshots.
+**Balancing rule (single rule):** every journal event's signed entries sum to zero. No batch is required to sum to the captured price. `payment_clearing` is the platform's cash/settlement control asset: a debit means money owed to or held for the platform by the gateway. `platform_cash` records funds received to the platform account. Positive is debit and negative is credit.
 
-An approved in-window refund reverses the sale journal with payment clearing `-50,000`, platform revenue `+11,528`, teacher payable `+38,472`; total `0`. Since the illustrative 1,910-piaster gateway fee was already recorded as an expense and is not returned, the separately balanced fee-loss allocation journal records the platform share as platform revenue `+382`, teacher share as teacher payable `+1,528`, and clears gateway fee expense with `-1,910`; total `0`. This assigns 382 piasters to platform revenue and 1,528 piasters against the teacher's future payable. After reversal and allocation, the teacher payable account has a 1,528-piaster debit balance, carried against future payable. Equivalent Pro/Ultra allocations are platform/teacher 191/1,719 and 96/1,814 piasters respectively. The 14-day operator decision rule is stated in spec; a usage-based rule may be considered after Phase 4 progress logging.
+For a 500 EGP sale with Free terms (50,000 piasters; illustrative gateway fee 1,910; net 48,090; commission 9,618; teacher share 38,472), create one sale journal: payment clearing `+50,000`, platform revenue `-11,528` (commission plus fee), teacher payable `-38,472`; total `0`. Fee settlement is gateway fee expense `+1,910`, payment clearing `-1,910`; total `0`. When the gateway pays out the net 48,090, the `gateway_payout_received` journal is platform cash `+48,090`, payment clearing `-48,090`; total `0`.
 
-Teacher payable due = the negative of the signed sum of that teacher's `teacher_payable` entries (a credit is stored as a negative amount; a debit balance can make the amount due negative). “Payable only after the 14-day refund window” is enforced by excluding immature sale credits from withdrawable value, then applying linked refund/fee debits and payouts. Payouts are recorded monthly, and only sales older than 14 days count toward the operator-configurable 200 EGP minimum. SC-005 checks that the derived teacher balance equals the payable-account entries after sign conversion and that each journal balances. SC-015 checks maturity gating, refund reversal/fee-share allocation, and zero journal totals. A payout journal debits teacher payable and credits payment clearing for the same amount.
+For an in-window refund after that gateway payout, reverse the sale against cash: platform cash `-50,000`, platform revenue `+11,528`, teacher payable `+38,472`; total `0`. The non-returned fee allocation journal is platform revenue `+382`, teacher payable `+1,528`, gateway fee expense `-1,910`; total `0`. That leaves platform cash short by 1,910 piasters. Record a `platform_top_up` journal: platform cash `+1,910`, platform funding `-1,910`; total `0`. Pro allocation is platform/teacher 191/1,719; Ultra is 96/1,814 piasters. Teacher payable ends with a 1,528-piaster debit balance; platform revenue with a 382-piaster debit balance; the top-up credit of 1,910 piasters offsets both. Each event balances independently.
+
+Teacher payable due is the negative of the signed sum of that teacher's `teacher_payable` entries (a credit is stored as a negative amount; a debit balance can make the amount due negative). “Payable only after the 14-day refund window” is enforced by excluding immature sale credits from withdrawable value, then applying linked refund/fee debits and payouts. Payouts are recorded monthly, and only sales older than 14 days count toward the operator-configurable 200 EGP minimum. A payout journal debits teacher payable and credits platform cash for the same amount. SC-005 checks that the derived teacher balance equals payable-account entries after sign conversion and each journal balances. SC-015 checks maturity gating, refund reversal/fee-share allocation, and zero journal totals.
 
 ### Payout
 

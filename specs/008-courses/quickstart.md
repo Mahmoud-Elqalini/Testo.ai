@@ -6,17 +6,17 @@ This is a planning checklist, not an implementation script. Live payments remain
 
 1. Confirm branch `008-courses`; inspect and preserve unrelated working-tree changes.
 2. Review `spec.md`, `plan.md`, `research.md`, `data-model.md`, `tasks.md`, and [courses-pilot.md](./contracts/courses-pilot.md).
-3. Apply all-registration age checking from private DOB (server/RLS only; never exposed), under-15 guardian-controlled email/link/consent, and learner-or-guardian consent/payment at 15–17. Teacher terms text remains a legal Open Question.
+3. Apply all-registration age checking from private DOB (server/RLS only; never exposed), under-15 unique guardian-controlled login alias/link/consent, and learner-or-guardian consent/payment at 15–17. Phase 1 uses placeholder teacher terms text/version; final legal text gates live launch only.
 4. The project owner provisions the first operator once using service-role SQL to insert the user ID in the private capability table. Verify no UI/API grants operator capability. Then verify `/operator` server-side authorization and self-review denials.
 5. Set plan rows: Free 0 EGP/month, 3 paid courses, 20%; Pro 500 EGP/month, 15, 10%; Ultra 1000 EGP/month, 50, 5%. All new teachers default to Free. The one free-priced course (max 5 hours) counts toward configured total video-hour caps: Free 20h, Pro 100h, Ultra 500h.
-6. Teacher accepts terms version/timestamp and operator approves teacher before publication. Do not use real learner data before legal review.
+6. Teacher records the placeholder terms version/timestamp and the operator approves the teacher before publication. Final legal terms text and post-account consent retention gate live launch; do not use real learner data before required legal review.
 
 ## Phase 1: Eligibility, operator, plans, authoring, materials
 
 - Verify under-4 denial; guardian-created/consented/payer flow under 15; learner or guardian consent at 15–17; publishers at least 18 and approved.
-- Check minimal consent evidence (who, terms version, timestamp), teacher terms version/timestamp, guardian-learner link, private DOB and guardian watermark identity for under-15 learner.
+- Check minimal consent evidence (who, terms version, timestamp), placeholder teacher terms version/timestamp, guardian-learner link, unique guardian-controlled login alias (plus-address where supported), private DOB, and guardian primary account email watermark resolved through the link.
 - Check operator capability, `/operator` actions and no self-review when the operator is also the teacher, buyer, or payee for an application/course/refund/payout.
-- Check course authoring, request-form teacher intake reviewed in /operator, first-course review, Markdown without links/images, owner-only materials, plan/configuration records, paid-course limits and per-plan video-hour caps.
+- Check course authoring, request-form teacher intake reviewed in `/operator`, Phase 1 in-product teacher approval/rejection status, first-course review, constrained course status/soft-delete and free-course counting, Markdown without links/images, owner-only materials, plan/configuration records, paid-course limits, and Plan-stored video-hour caps.
 - Verify materials upload by presigned direct-to-R2 and videos by Bunny direct upload; default operator-configurable limits are 50 MB/material and 2 GB/video. Verify CORS and Workers limits in Phase 1. At publication generate a sanitized public cover derivative; originals and drafts remain private.
 - For test-first SQL security, create tables with RLS enabled and no policies; authorized allow-tests must fail because the policy is absent. A missing relation failure is not valid red evidence.
 
@@ -25,11 +25,13 @@ This is a planning checklist, not an implementation script. Live payments remain
 - Start a Bunny trial only when Phase 2 starts. Validate ready/failed processing, protected HLS access, tokens on manifests and segments, and Android/iOS playback/fullscreen.
 - Verify server-returned identity overlay, random repositioning, semi-transparency, fullscreen container and tamper-pause behavior. For under-15, identity is guardian email. This deters casual removal; it cannot prevent removal or recording.
 - Validate the 5-hour free-priced course cap using provider-confirmed `duration_seconds`; it counts toward the total plan-hour cap.
+- When provider processing completes with confirmed duration, verify only ready/non-deleted videos count, including unpublished courses and the free-priced course. Verify an over-cap asset is `rejected_over_limit`, shows a localized owner message, and prevents lesson publish readiness.
 - Verify access revocation completes within 60 seconds. Record any Bunny limitation and fallback in `research.md`.
 
 ## Phase 3a: Paymob checkout, enrollment, reminders, authenticated lessons
 
 - Use Paymob TEST account only. Server creates order/intention and redirects to Unified Checkout. A verified Paymob webhook is the only source of payment confirmation; browser return gives no access.
+- For course orders, verify the stored beneficiary is the learner and allowed buyers are the learner or permitted linked guardian; the verified webhook enrolls the beneficiary. Teacher-plan orders have no beneficiary.
 - Verify HMAC per official Paymob docs, duplicate/late/out-of-order callback idempotency, reconciliation against gateway status, and “payment being confirmed” state.
 - Test one-time monthly plan purchases through the same Paymob flow. Renewal is manual; 7-day/1-day reminders use the Phase 3a email outbox. Grace period is 3 days. Test localized AR/EN messages, idempotency, bounded retries, approval/rejection and refund-decision emails via the narrow HTTP API adapter. Provider choice/pricing remains open.
 - Test enrollment state, calendar-month expiry, 3-day grace, scheduled job plus access-time check, immutable renewal row, immediate course takedown for finite and unlimited access, and teacher suspension behavior. A started exam attempt may finish after expiry. Existing courses stay published after plan expiry/downgrade; new publishing is blocked.
