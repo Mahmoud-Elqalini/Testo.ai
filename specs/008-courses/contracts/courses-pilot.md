@@ -27,7 +27,7 @@ Every operation is server-authorized. IDs, roles, statuses, prices, access state
 | Record payout | Deny | Deny | Cannot self-record | Deny | Deny | Allow except own payout |
 | Manage plan/configuration | Deny | Deny | Own plan purchase only | Deny | Deny | Allow |
 
-The 15–17 payer policy remains open. Guardian payment for under-15 learners is required. Guardian presence never grants course access by itself.
+All new registrations are age-checked from private date of birth (server/RLS only; never exposed). Ages 15–17 may have learner or guardian consent and payment. Under 15, the guardian creates the account with a guardian-controlled email the child uses to sign in; record guardian link and consent. Guardian-profile switching is future work. Guardian presence never grants course access by itself.
 
 ## Phase 1: Eligibility, operator, plans, authoring, materials
 
@@ -35,18 +35,28 @@ The 15–17 payer policy remains open. Guardian payment for under-15 learners is
 - Keep a guardian-learner relation, consent record, and teacher terms acceptance separate from profile roles.
 - Owner may author only after acceptance/approval prerequisites. First course requires operator review; later course publishing follows spec. No reviewer self-review.
 - Operator route is separately authorized. Initial operator is a one-time owner-run SQL insert into a private capability table.
-- Free/Pro/Ultra values are 0/500/1000 EGP monthly, 3/15/50 paid courses, and 20%/10%/5%. Free-priced course is separate. Publish enforces paid-course cap; downgrade behavior is in Open Questions.
-- Free-price cap: one course, max 5 hours; duration enforcement waits for Phase 2 `duration_seconds`. Editing price to zero counts. Deleted-course counting default is stated in data-model.
-- Upload size and architecture are unresolved; materials remain disabled until separate size limits and R2 upload method are configured. Cover is private by default pending policy.
+- Free/Pro/Ultra values are 0/500/1000 EGP monthly, 3/15/50 paid courses, and 20%/10%/5%. Free-priced course is separate. Publish enforces paid-course cap; on expiry/downgrade existing courses remain published but new publication is blocked.
+- Per-plan total video-hour caps are Free 20, Pro 100, Ultra 500 hours, stored in operator configuration; the single free-priced course (maximum 5 hours) counts toward the cap. Editing price to zero counts. Deleted-course counting default is stated in data-model.
+- Materials use presigned direct-to-R2 uploads (default max 50 MB); videos use Bunny direct upload (default max 2 GB). Both limits are operator-configurable. Verify CORS and Workers limits in Phase 1. Keep originals/drafts private; generate a sanitized public cover derivative at publication. Markdown supports no links or images.
 
 ## Phase 2: Video and watermark
 
 - Only approved owner may create upload session or play a ready video. Provider callbacks/status must be authenticated and cannot assign arbitrary IDs/state.
-- Learner playback is not authorized until Phase 3 enrollment exists.
+- Learner playback is not authorized until Phase 3a enrollment exists.
 - Watermark identity is returned by server and cannot be chosen by client; under-15 uses guardian email. Use random repositioning, semi-transparent overlay, fullscreen container that includes overlay, and tamper detection that pauses playback. This is a deterrent, not prevention.
-- Validate Bunny/HLS support, token expiry, fullscreen on Android/iOS, and the 60-second recommended revoke target. If Bunny cannot do this, research.md records fallback and limitation.
+- Validate Bunny/HLS support, token expiry, fullscreen on Android/iOS, and the 60-second revocation bound. If Bunny cannot do this, research.md records fallback and limitation.
 
-## Phase 3: Paymob, enrollment, MCQ, refund, payout
+## Shared ledger rules (sale in Phase 3a; refunds and payouts in Phase 3b)
+
+### Refunds, payout, and ledger
+
+- Refund request is a distinct entity; the operator decides, may deny for heavy use or repeated requests, and cannot review their own item even if also teacher, buyer, or payee. The operator cannot review an item in which they are the applicant, course subject, requester/buyer, or payee. Refund window is 14 days. No usage-based eligibility rule applies in Phase 3b. A usage-based rule may be considered after Phase 4 progress logging.
+- Approved refund is issued through Paymob and ledgered after verified result. Teacher payout is manually recorded monthly by an operator in Phase 3b, only for sales older than 14 days, with a configurable 200 EGP minimum and schedule. Paymob Marketplace/Send is out of scope pending research.
+- Sale: `net = price - gateway_fee`; `commission = plan_rate × net`; teacher share is the remainder. Gateway fee rate is configured and snapshotted. Half-up to piaster for fee/commission; integer piasters throughout. The four ledger account dimensions are payment clearing, platform revenue, teacher payable, and gateway fee expense. Positive is debit and negative is credit. The single balancing rule is that every journal event sums to zero; the sale journal does not sum to captured price. A Free 500 EGP sale journals payment clearing `+50,000`, platform revenue `-11,528` (commission plus fee), and teacher payable `-38,472` piasters (sum `0`). Fee settlement journals gateway fee expense `+1,910` and payment clearing `-1,910` (sum `0`), leaving net platform revenue of 9,618 piasters.
+- Sale earnings enter teacher payable when confirmed, but are withdrawable only after `eligible_at` (sale time + 14 days); the eligible balance includes only matured sale credits and is reduced by linked fee allocations, refunds, and payouts. Teacher payable due is the negative of the signed sum of teacher-payable entries (positive debit/negative credit). Refund reverses the whole sale: payment clearing `-50,000`, platform revenue `+11,528`, teacher payable `+38,472` piasters (sum `0`). The non-returned fee allocation is a separate zero-sum journal: platform revenue `+382`, teacher payable `+1,528`, gateway fee expense `-1,910`; both fee-share entries are explicit and the teacher's debit balance carries against future payable. Pro allocation is platform/teacher 191/1,719 and Ultra 96/1,814 piasters. These entries define accounting only; payout maturity is separate from refund eligibility.
+- SC-005 is verified by checking every journal sums to zero and account balances equal their entry sums. SC-015 is verified by the 14-day withdrawability gate, sale reversal, fee allocation, and zero-sum journals. The illustrative fee schedule is 2.75% + 3 EGP plus 14% VAT on fee, not contractual. For 500 EGP, fee 19.10, net 480.90; Free commission/share 96.18/384.72; Pro 48.09/432.81; Ultra 24.05/456.85.
+
+## Phase 3a: Paymob, enrollment, email, authenticated lessons
 
 ### Course and plan payment
 
@@ -59,21 +69,15 @@ The 15–17 payer policy remains open. Guardian payment for under-15 learners is
 ### Enrollment and access
 
 - Paid course access requires successful payment and current active enrollment. Pending/failed/expired/refunded do not grant access.
-- Scheduled job flips expired state; every access check also compares server time. Unique current-enrollment constraint covers only non-expired rows. Renewal creates a new immutable row; early renewal begins at prior end, after expiry at confirmation.
+- Scheduled job flips expired state; every access check also compares server time. Unique current-enrollment constraint covers only non-expired rows. Renewal creates a new immutable row; access duration uses calendar months. Grace period is 3 days. Early renewal begins at prior end, after expiry at confirmation. A started exam attempt may finish after course expiry.
 - Owner deletion is blocked while active enrollments exist. Operator takedown is separate and stops access, including unlimited access; refund is separately reviewed. Teacher suspension blocks new sales/publication but does not stop existing learners unless course is taken down.
 
-### Course MCQ practice
+## Phase 3b: Refunds, payouts, MCQ practice
 
-- Separate course-question and course-answer tables; exam `questions`, exam `answers`, and migration 0024 trigger remain unchanged. Course owner only authors.
-- Server checks active enrollment before returning learner-safe MCQ or accepting answer. Correct choice never appears before submission; evaluate server-side and return feedback after submission. Persist answer; same retry is idempotent. Essay/short-answer is future work.
-
-### Refunds, payout, and ledger
-
-- Refund request is a distinct entity; operator adjudicates. The operator cannot review an item in which they are the applicant, course subject, requester/buyer, or payee. Refund window remains 14 days. Whether eligibility uses Phase 3 progress/download logs or a simplified rule is open and blocks implementation of eligibility decisions.
-- Approved refund is issued through Paymob and ledgered after verified result. Teacher payout is manually recorded by an operator in Phase 3. Paymob Marketplace/Send is out of scope pending research.
-- Sale: `net = price - gateway_fee`; `commission = plan_rate × net`; teacher share is the remainder. Gateway fee rate is configured and snapshotted. Half-up to piaster for fee/commission; integer piasters throughout. The four ledger account dimensions are payment clearing, platform revenue, teacher payable, and gateway fee expense. Positive is debit and negative is credit. The single balancing rule is that every journal event sums to zero; the sale journal does not sum to captured price. A Free 500 EGP sale journals payment clearing `+50,000`, platform revenue `-11,528` (commission plus fee), and teacher payable `-38,472` piasters (sum `0`). Fee settlement journals gateway fee expense `+1,910` and payment clearing `-1,910` (sum `0`), leaving net platform revenue of 9,618 piasters.
-- Sale earnings enter teacher payable when confirmed, but are withdrawable only after `eligible_at` (sale time + 14 days); the eligible balance includes only matured sale credits and is reduced by linked fee allocations, refunds, and payouts. Teacher payable due is the negative of the signed sum of teacher-payable entries (positive debit/negative credit). Refund reverses the whole sale: payment clearing `-50,000`, platform revenue `+11,528`, teacher payable `+38,472` piasters (sum `0`). The non-returned fee allocation is a separate zero-sum journal: platform revenue `+382`, teacher payable `+1,528`, gateway fee expense `-1,910`; both fee-share entries are explicit and the teacher's debit balance carries against future payable. Pro allocation is platform/teacher 191/1,719 and Ultra 96/1,814 piasters. Refund eligibility remains OQ7; these entries define accounting only.
-- SC-005 is verified by checking every journal sums to zero and account balances equal their entry sums. SC-015 is verified by the 14-day withdrawability gate, sale reversal, fee allocation, and zero-sum journals. The illustrative fee schedule is 2.75% + 3 EGP plus 14% VAT on fee, not contractual. For 500 EGP, fee 19.10, net 480.90; Free commission/share 96.18/384.72; Pro 48.09/432.81; Ultra 24.05/456.85.
+- Refund requests are within 14 days. The operator decides and may deny for heavy use or repeated requests; Phase 3b has no usage-based eligibility rule. A usage-based rule may be considered after Phase 4 progress logging.
+- Payouts are manual and monthly, only for sales older than 14 days, with operator-configurable minimum 200 EGP and schedule.
+- MCQ practice in separate course-question and course-answer tables: exam `questions`, exam `answers`, and migration 0024 remain unchanged. Only owners author. Active enrollment is checked for reads/answers; hide the correct choice until submission, evaluate server-side, and make retries idempotent. Essay/short-answer remains future work.
+- Draft the course-specific privacy/content policy before live launch; it does not block development.
 
 ## Phase 4: Public catalog and progress
 
@@ -85,4 +89,4 @@ Requires a new approved spec and must preserve existing exam permission, timing,
 
 ## Open questions and phase mapping
 
-Phase 1: age-rule scope, payer for ages 15–17, under-15 authentication, age-band vs DOB, terms text, cover policy, upload architecture/sizes, Markdown link/image policy, and platform safety-limit default. Phase 2: revoke bound and Bunny behavior. Phase 3: Paymob individual merchant onboarding, Marketplace/Send, refund data source/fee allocation, renewal grace period, email delivery pipeline, downgrade/expiry behavior, contractual fee schedule, and future automatic renewal/wallet support. Options and recommendations are in `spec.md`. Phase 3 split is an open planning question and is not applied. Future course-exam linking and automatic recurring plan billing are outside Phases 1–4.
+Phase 1: verify upload CORS/Workers limits; teacher terms/legal review and course privacy/content policy before live. Phase 2: verify Bunny behavior. Phase 3a: Paymob individual merchant onboarding and email provider/pricing. Phase 3b: actual fee schedule and fee-split confirmation, tax/legal collection approval, and Paymob Marketplace/Send. Automatic renewal is future work; owner progress visibility remains open. Options are in `spec.md`. Future course-exam linking remains outside Phases 1–4.
