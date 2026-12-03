@@ -63,16 +63,16 @@ All new registrations are age-checked from private date of birth (server/RLS onl
 
 ### Course and plan payment
 
-1. Eligible learner or permitted payer selects purchase. For a course order, the server stores `beneficiary_learner_user_id`; buyer must be that learner or the linked guardian (guardian payment is allowed at ages 15–17, and required under 15). The buyer/beneficiary rule is enforced as a cross-row database constraint/trigger. Teacher-plan orders have no beneficiary. Plan purchase uses the same one-time monthly Paymob flow.
+1. Eligible learner or permitted payer selects purchase. For a course order, the server stores `beneficiary_learner_user_id`; under 15 the buyer must be the linked guardian, ages 15–17 allow the learner or linked guardian, and otherwise the learner must be buyer. The buyer/beneficiary rule is enforced as a cross-row database constraint/trigger. Teacher-plan orders have no beneficiary. Plan purchase uses the same one-time monthly Paymob flow. An early teacher-plan renewal starts exactly at the current period's `ends_at`; a per-teacher no-overlap constraint applies.
 2. Paymob webhook authenticity is verified as official docs require. The verified event is processed idempotently, including duplicate, late, and out-of-order delivery; a reconciliation job checks gateway status.
 3. Only a verified successful event creates enrollment for the stored beneficiary learner. Browser return never creates access. While webhook is late, show “payment being confirmed”.
-4. States: pending, paid, failed, expired, refunded. A zero-priced course auto-enrolls with no payment or ledger sale.
+4. States: pending, paid, failed, expired, refunded. A zero-priced course auto-enrolls without a payment order or ledger sale; age/eligibility checks and the active-enrollment partial unique index still apply.
 5. Test against Paymob TEST account. Switch to live only after all flows are confirmed and Paymob merchant verification is complete. Individual onboarding without commercial registration/tax card is unverified and open.
 
 ### Enrollment and access
 
 - Paid course access requires successful payment and current active enrollment. Pending/failed/expired/refunded do not grant access.
-- A partial unique index on `(course_id, learner_user_id)` where `status = 'active'` prevents duplicate active enrollments. A scheduled job flips expired rows; every access check also compares server time. Renewal inserts a new immutable row; access duration uses calendar months. Grace period is 3 days. Early renewal begins at prior end, after expiry at confirmation. A started exam attempt may finish after course expiry.
+- A partial unique index on `(course_id, learner_user_id)` where `status = 'active'` prevents duplicate active enrollments; scheduled renewals remain outside the index until activated. The expiry job or access-time check first expires elapsed rows, then activates a scheduled row when `starts_at <= now()`; each access check compares server time. Renewal inserts a new immutable row; early renewal begins at prior end, after expiry at confirmation. Access duration uses calendar months. Learners have no grace period. A started exam attempt may finish after course expiry.
 - Hard delete is prohibited after any enrollment or while free-course counting applies; courses are soft-deleted. A soft-deleted free-priced course remains counted. Operator takedown immediately stops access, including unlimited access; refund is reviewed separately. Teacher suspension blocks new sales/publication but does not stop existing learners unless course is taken down.
 
 ## Phase 3b: Refunds, payouts, MCQ practice

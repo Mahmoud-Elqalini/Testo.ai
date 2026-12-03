@@ -84,7 +84,7 @@ Course-linked exam access remains governed by the existing exam rules and is not
 
 1. **Given** a teacher account, **When** plans are initialized in Phase 1, **Then** it has the Free plan unless changed through the approved purchase flow.
 2. Free costs 0 EGP/month, allows 3 paid courses, uses 20% commission, and has a 20-hour total video cap; Pro costs 500 EGP/month, allows 15 paid courses, uses 10%, and has 100 hours; Ultra costs 1000 EGP/month, allows 50 paid courses, uses 5%, and has 500 hours. Caps are operator-configurable. The single free-priced course is limited to 5 hours and counts toward the plan's total video hours.
-3. **Given** a teacher buys a plan, **When** Paymob confirms its one-time monthly payment, **Then** the plan is active for one calendar month. Renewal is manual, with 7-day and 1-day email reminders and a 3-day grace period.
+3. **Given** a teacher buys a plan, **When** Paymob confirms its one-time monthly payment, **Then** the plan is active for one calendar month. An early renewal is scheduled to start at the current period's `ends_at`; periods for one teacher must not overlap. Renewal is manual, with 7-day and 1-day email reminders and a 3-day grace period that applies only to teacher plan periods.
 4. **Given** a teacher exceeds the paid-course or total video-hour limit, **When** they publish or add video, **Then** the action is blocked.
 5. **Given** the paid plan expires or is downgraded below current usage, **When** its period ends, **Then** the teacher falls back to Free; existing courses stay published and new publishing is blocked until within the active limits. Automatic recurring billing is not part of the first release.
 6. **Given** approved course payments, **When** the teacher views earnings, **Then** they see each sale, commission, refunds, amount due, and amount already paid out.
@@ -95,7 +95,7 @@ Course-linked exam access remains governed by the existing exam rules and is not
 
 - Duplicate or concurrent purchase attempts for the same course: retries are idempotent and at most one current active enrollment is created.
 - Price changes after an order is created: the price captured at order creation applies.
-- Renewal creates a new immutable enrollment period beginning at the prior finite end date if renewed before expiry; after expiry it begins at the new payment confirmation. A scheduled job flips status, while every access check also compares expiry to server time; the active-enrollment unique index excludes expired rows.
+- Renewal creates a new immutable enrollment period beginning at the prior finite end date if renewed before expiry; it remains scheduled while the current period is active. A scheduled job or access-time check first expires elapsed active rows, then activates due rows when `starts_at <= now()`; every access check also compares expiry to server time. The partial unique index covers active rows only. Learner access has no grace period.
 - Cancellation or expiry during playback: further protected access stops within a measured bound (Open Question with target default).
 - Cancellation or expiry during an exam attempt: an already-started attempt may finish.
 - An operator may take down a course without deleting it. A takedown blocks new sales and stops access for finite and unlimited learners; an operator reviews refunds. Deletion is blocked while active enrollments exist. If a free-priced course is later deleted, it continues to count toward the teacher's one-course cap. Teacher suspension blocks new publishing/sales; existing learner access remains unless an operator separately takes the course down.
@@ -115,7 +115,7 @@ Course-linked exam access remains governed by the existing exam rules and is not
 - **FR-004**: Course and lesson titles and descriptions MUST support safe Markdown with links and images disallowed. Titles are limited to inline formatting.
 - **FR-005**: Courses MUST be separate from groups, with an optional link to a group owned by the same teacher. Linking MUST NOT by itself grant paid access.
 - **FR-006**: Access MUST come only from an active enrollment or ownership, verified by the server.
-- **FR-007**: Each paid enrollment MUST store its confirmed Paymob transaction source, start, end or unlimited, price paid, and access status (active, expired, cancelled, refunded). Payment orders use pending, paid, failed, expired, and refunded states. Zero-priced courses MUST enroll without fabricating a payment or sale.
+- **FR-007**: Each paid enrollment MUST store its confirmed Paymob transaction source, start, end or unlimited, price paid, and access status (scheduled, active, expired, cancelled, refunded). Payment orders use pending, paid, failed, expired, and refunded states. Zero-priced courses MUST enroll without a payment order or ledger sale; eligibility and age checks still apply, and the active-enrollment uniqueness rule still applies.
 - **FR-008**: Expiry MUST take effect automatically using server time.
 - **FR-009**: Protected video and files MUST be private and reachable only through short-lived access issued after the enrollment check.
 - **FR-010**: Video playback MUST use a per-viewer identity overlay returned by the server, never client-selected: learner email, or the guardian's primary account email resolved through the guardian link for learners under 15. The deterrent uses random repositioning, semi-transparency, fullscreen on a container including the overlay, and tamper detection that pauses playback. It deters but cannot prevent removal or screen recording. Phase 2 verifies provider and Android/iOS support.
@@ -138,7 +138,7 @@ Course-linked exam access remains governed by the existing exam rules and is not
 - **FR-027**: The operator MUST be able to record teacher payouts and learner refunds as append-only ledger entries in the first release. An operator MUST NOT review or adjudicate their own application, course, refund, or payout, even when that operator is also a teacher, buyer, or payee.
 - **FR-028**: The operator MUST be bootstrapped by the project owner through one-time service-role SQL insertion of a user ID into a private operator-capability table. No UI/API may grant this capability. `/operator` authorization is server-checked.
 - **FR-029**: Teachers MUST accept platform terms, recording terms version and timestamp, and receive operator approval before publishing.
-- **FR-030**: A teacher MUST purchase a plan as a one-time monthly Paymob payment. Renewals are manual in the first release; reminders are sent through the Phase 3a email outbox and grace period is 3 days.
+- **FR-030**: A teacher MUST purchase a plan as a one-time monthly Paymob payment. Renewals are manual in the first release; early renewal periods start at the current period's end without overlap. Reminders are sent through the Phase 3a email outbox and the 3-day grace period applies only to teacher plan periods.
 - **FR-031**: A teacher's sale earnings MUST become payable only after the 14-day refund window closes.
 - **FR-032**: Teacher payouts MUST be monthly, limited to sales older than 14 days, and have a 200 EGP minimum; payout timing and minimum are operator-configurable.
 
@@ -163,7 +163,7 @@ Teacher Approval, Course, Lesson, Video Asset, Material, Course Question, Course
 - **SC-013**: Plan values, paid-course limits, and total video-hour caps match Free/Pro/Ultra; the video cap is checked when provider processing confirms duration and counts only ready, non-deleted videos, including unpublished courses and the free-priced course; an over-cap video is rejected and its lesson cannot be publish-ready; every sale uses its snapshotted plan rate; expiry returns the teacher to Free after grace.
 - **SC-014**: After cancellation, takedown, or expiry, 100% of tested requests for new HLS segments are denied within 60 seconds, measured on Android and iOS.
 - **SC-015**: No teacher sale is withdrawable before its 14-day refund window closes; an approved in-window refund reverses the sale and records both fee-share entries, and every journal event sums to zero to the piaster.
-- **SC-016**: In Phase 1, teachers can see approval/rejection in product status. From Phase 3a, plan expiry emails are queued 7 days and 1 day before expiry through the persisted outbox; email versions of teacher approval/rejection and refund decisions also use it. Each email event has an idempotency key, status and timestamp, localized AR/EN template, and bounded retry; rerunning the scheduler does not create duplicate outbox entries. The 3-day grace period is applied consistently.
+- **SC-016**: In Phase 1, teachers can see approval/rejection in product status. From Phase 3a, teacher-plan expiry emails are queued 7 days and 1 day before expiry through the persisted outbox; email versions of teacher approval/rejection and refund decisions also use it. Each email event has an idempotency key, status and timestamp, localized AR/EN template, and bounded retry; rerunning the scheduler does not create duplicate outbox entries. The 3-day grace period applies only to teacher plan periods; learners have no grace period.
 
 ## Delivery Phases
 
@@ -192,10 +192,9 @@ Certificates, automatic recurring billing, essay/short-answer practice, open sel
 
 - **OQ4 — Teacher terms rollout (DECISION)**: Use a placeholder terms-version string during Phase 1 development. Final legal text gates live launch only.
 - **G1 — Course lifecycle**: Use constrained statuses draft, in_review, published, unpublished, and taken_down; store takedown timestamp/operator/reason and soft-delete timestamp. Hard delete is prohibited after any enrollment or where free-course counting applies; soft-deleted free-priced courses remain counted.
-- **G2 — Course beneficiary and under-15 identity**: Store the course beneficiary learner on the payment order and validate the buyer as that learner or permitted guardian; webhook enrolls the beneficiary. Under-15 login uses a unique guardian-controlled login email alias (unique among login emails; plus-address where supported); without alias support, pause account creation until a supported unique alias exists. Watermark the guardian primary account email resolved through the guardian link.
+- **G2 — Course beneficiary and under-15 identity**: Store the course beneficiary learner on the payment order; under 15 the linked guardian must be buyer, ages 15–17 the learner or linked guardian may buy, and otherwise the learner must buy. The webhook enrolls the beneficiary. Under-15 login uses a unique guardian-controlled login email alias (unique among login emails; plus-address where supported); without alias support, pause account creation until a supported unique alias exists. Watermark the guardian primary account email resolved through the guardian link.
 - **G3 — Video-hour cap timing and rejection**: Enforce when trusted provider processing completes with confirmed duration; count ready, non-deleted videos, including unpublished courses and the free-priced course. Reject an over-cap video, localize the owner message, and prevent lesson publish readiness.
 - **G4 — Active enrollment uniqueness and expiry**: Enforce a partial unique index on (course_id, learner_user_id) where status = active. A scheduled job changes expired rows; each access check also compares server time. Renewal inserts a new immutable row.
-- **G5 — Teacher terms**: Phase 1 development proceeds with a placeholder terms version; final legal terms gate live launch only.
 - **G6 — Teacher decision notices**: Phase 1 shows approval/rejection in product status; email versions use the Phase 3a outbox.
 - **G7 — Plan cap source**: Store video_hour_cap_hours on Plan beside price, paid-course limit, and commission. Configuration does not duplicate per-plan video-hour caps.
 - **G8 — Settlement and refund deficit**: payment_clearing is the platform cash/settlement control asset (debit means money owed to or held for the platform). Record gateway payout received as a settlement journal, and cover any post-refund cash deficit with a balanced platform top-up journal.
@@ -206,7 +205,7 @@ Certificates, automatic recurring billing, essay/short-answer practice, open sel
 - **OQ3 — Age storage**: Store date of birth privately; age rules are computed server-side. DOB is RLS/server-only and never exposed to clients.
 - **OQ7 — Refund eligibility**: Use a 14-day window with operator adjudication; the operator may deny for heavy use or repeated requests. Phase 3b has no usage-based eligibility rule. A usage-based rule may be considered after Phase 4 progress logging.
 - **OQ9 — Downgrade/expiry above limits**: Keep existing courses published and block new publishing until within current limits.
-- **OQ10 — Renewal grace**: Apply a 3-day grace period.
+- **OQ10 — Renewal grace**: Apply a 3-day grace period to teacher plan periods only; learners have no grace period.
 - **OQ11 — Video-hour limits**: Use operator-configurable per-plan total video hours: Free 20, Pro 100, Ultra 500. The one free-priced course (maximum 5 hours) counts toward the total.
 - **OQ13 — Upload method and limits**: Course materials use presigned direct-to-R2; videos use Bunny direct upload. Operator-configurable defaults are 50 MB per material and 2 GB per video. Verify CORS and Workers limits in Phase 1.
 - **OQ14 — Revocation bound**: Protected video access is revoked within 60 seconds after cancellation, takedown, or expiry.
@@ -218,7 +217,7 @@ Certificates, automatic recurring billing, essay/short-answer practice, open sel
 - **OQ22 — Access duration**: Calculate duration in calendar months.
 - **OQ23 — Exam attempt at course expiry**: Allow an already-started attempt to finish.
 - **OQ25 — Privacy/content policy**: Draft a course-specific policy before live launch; this does not block development.
-- **OQ26 — Under-15 authentication**: The guardian creates the account using an email they control; the child signs in with that email, and guardian link and consent are recorded. Guardian-profile switching is future work.
+- **OQ26 — Under-15 authentication (DECISION; see G2)**: The guardian creates the account using a unique guardian-controlled login email alias; the child signs in with it, and guardian link and consent are recorded. Prefer a plus-address when supported; otherwise wait for a supported unique alias. Guardian-profile switching is future work.
 - **OQ28 — Phase split**: Split Phase 3 into 3a (Paymob checkout, webhook/reconciliation, enrollment/expiry, teacher plan purchase, email pipeline/reminders, authenticated lesson journey) and 3b (refunds, payouts, MCQ practice).
 
 ## Open Questions

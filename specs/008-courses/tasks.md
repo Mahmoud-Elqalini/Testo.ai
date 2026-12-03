@@ -81,21 +81,25 @@ Tasks are grouped by delivery phase. Every logic/security implementation follows
 
 - [ ] T026 [P] Create payment/enrollment tables with RLS enabled and no policies in the test fixture, then add allow-path tests for authenticated purchase ownership and active enrollment; they must fail because authorization is absent, not because a relation is missing. Test unauthorized denials after policies are added.
 - [ ] T027 [P] Add tests for duplicate/concurrent Paymob orders, immutable price/duration snapshots, verified/invalid HMAC, late/duplicate/out-of-order webhook delivery, payment confirmation delay, reconciliation, and idempotent enrollment in `tests/unit/services/course-payment.test.ts`.
-- [ ] T078 [P] Add tests-first coverage for course-order beneficiary authorization (learner, linked guardian, and ages 15–17 guardian), rejection of unrelated payers, required/null beneficiary by order purpose, and webhook enrollment of the beneficiary rather than the buyer.
-- [ ] T028 [P] Add tests for finite/unlimited expiry, scheduled status flip plus access-time check, partial unique active enrollment index, new immutable renewal row semantics, operator takedown including unlimited access, suspension behavior, and cancellation reason/audit in `tests/unit/services/course-enrollment.test.ts`.
+- [ ] T078 [P] Add tests-first coverage for course-order beneficiary authorization (under-15 linked guardian only; ages 15–17 learner or linked guardian; otherwise learner only), rejection of unrelated payers, required/null beneficiary by order purpose, and webhook enrollment of the beneficiary rather than the buyer.
+- [ ] T028 [P] Add tests for finite/unlimited expiry, atomic expiry of elapsed active rows before scheduled-renewal activation by job/access-time check when `starts_at <= now()`, partial unique active index excluding scheduled rows, new immutable renewal row semantics, teacher-plan early renewal starting at current `ends_at` with no-overlap enforcement, operator takedown including unlimited access, suspension behavior, and owner cancellation reason/audit with immediate access stop in `tests/unit/services/course-enrollment.test.ts`.
 - [ ] T030 [P] Add Paymob webhook signature and reconciliation contract tests.
 - [ ] T065 [P] Add tests for one-time monthly teacher-plan purchase, manual renewal, 7-day/1-day reminder scheduling, idempotent reminder enqueue, and the fixed 3-day grace period.
 - [ ] T068 [P] Add failing tests for Email Outbox idempotency key/uniqueness, pending/sent/failed status, bounded retries, localized AR/EN templates, HTTP API adapter success/failure, and provider failure handling. Use a fake/test HTTP endpoint; do not select a production provider before OQ27 is resolved.
 - [ ] T031 Add checkout-to-lesson end-to-end tests with RLS enabled and no policies first; allowed tests fail on authorization, then policies prove deny/allow. Never count “relation does not exist” as valid red evidence.
 - [ ] T063 Add hard-delete-denied-after-any-enrollment tests, soft-delete behavior and soft-deleted free-course-counting tests, and operator takedown behavior tests after enrollment tables exist. Takedown is separate from deletion.
+- [ ] T081 [P] Add Phase 3a tests-first coverage for sale and fee_settlement journals per payment, plus gateway_payout_received per confirmed settlement, using integer piasters and half-up fee/commission rounding; assert each journal sums to zero and duplicate payment/settlement processing is idempotent.
+- [ ] T082 [P] Add tests-first coverage for zero-price enrollment with no payment order or ledger sale, while retaining eligibility/age checks and the partial unique active-enrollment rule.
 
 ### Implementation after red evidence
 
-- [ ] T032 Add Paymob order (including immutable beneficiary), enrollment with partial unique active `(course_id, learner_user_id)` index, sale ledger, audit, Email Outbox, and localized template tables with deny-by-default RLS; refund and course-question tables belong to Phase 3b.
+- [ ] T032 Add Paymob order (including immutable beneficiary), enrollment with partial unique active `(course_id, learner_user_id)` index, Teacher Plan Period with a per-teacher no-overlap constraint, sale ledger, audit, Email Outbox, and localized template tables with deny-by-default RLS; refund and course-question tables belong to Phase 3b.
 - [ ] T033 Implement Paymob intention/order creation, checkout redirect, verified webhook callback, status reconciliation, and narrow provider adapter; pending grants no access.
-- [ ] T034 Implement idempotent webhook success processing; snapshot Plan rate and gateway fee config, record balanced sale ledger entries, atomically enroll the stored beneficiary learner after T078's intended failures are observed, and schedule expiry updates while checking expiry against server time at every access.
+- [ ] T034 Implement idempotent webhook success processing; snapshot Plan rate and gateway fee config, record balanced sale/fee-settlement journals after T081's intended failures are observed, record gateway-payout-received journals idempotently for confirmed settlements, atomically enroll the stored beneficiary learner after T078's intended failures are observed, and schedule expiry updates while checking expiry against server time at every access.
+- [ ] T083 Implement eligible zero-price course enrollment without a payment order or ledger sale, preserving age/eligibility checks and enforcing the active-enrollment partial unique index after T082's intended failures are observed.
+- [ ] T084 Implement owner cancellation with required reason, audit record, and immediate access stop after T028's intended failures are observed.
 - [ ] T069 Implement the scoped persistent Email Outbox, localized AR/EN templates, idempotent enqueue/send decisions, bounded retries, delivery status/timestamps, and one narrow HTTP API email adapter after T068's intended failures are observed. Provider choice and pricing verification remain OQ27.
-- [ ] T066 Implement one-time monthly plan activation through Paymob, manual renewal, 7-day and 1-day reminder enqueue through T069, and the fixed 3-day grace period; no automatic recurring billing.
+- [ ] T066 Implement one-time monthly plan activation through Paymob, manual renewal with early periods starting at current `ends_at` under the no-overlap constraint, 7-day and 1-day reminder enqueue through T069, and the teacher-plan-only 3-day grace period; no automatic recurring billing.
 - [ ] T036 Extend owner-only Phase 2 grants to active learners with server-time checks.
 - [ ] T048 Add authenticated course detail, Paymob enrollment entry, and learner course/lesson navigation after T033–T036; public catalog/search remain Phase 4.
 - [ ] T039 Add localized learner/operator/owner checkout, payment-confirmation, expiry, and cancellation states.
@@ -111,15 +115,15 @@ Tasks are grouped by delivery phase. Every logic/security implementation follows
 
 ### Tests first
 
-- [ ] T029 [P] Add integer-piaster ledger tests for half-up fee/commission, net/share remainder, sign convention, sale/fee-settlement/gateway-payout/refund/fee-allocation/top-up journal types, platform cash deficit coverage, per-journal zero sums, negative carry-forward, monthly payout eligibility for sales older than 14 days, configurable 200 EGP minimum, operator-recorded payouts, and reconciliation; updates/deletes deny.
+- [ ] T029 [P] Add Phase 3b integer-piaster tests for refund reversal, fee allocation, payout, and platform-top-up journals, sign convention, platform cash deficit coverage, per-journal zero sums, negative carry-forward, monthly payout eligibility for sales older than 14 days, configurable 200 EGP minimum, operator-recorded payouts, and reconciliation; updates/deletes deny. Phase 3a sale, fee-settlement, and gateway-settlement journal tests are T081.
 - [ ] T061 [P] Add tests for separate MCQ course-question/answer tables, owner-only authoring, active enrollment, pending/expired/cancelled/other/anonymous denials, hidden correct choice, server evaluation and idempotent retry. Test setup creates tables with RLS and no policies so allow tests fail for missing access policy.
 - [ ] T067 [P] Add authorization tests proving an operator cannot review or adjudicate their own teacher application, course, refund, or payout, including when the operator is also a teacher, buyer, or payee.
 - [ ] T072 [P] Add failing payout policy tests for monthly processing, matured-sale-only balances, configurable 200 EGP minimum, and denied self-review.
 
 ### Implementation after red evidence
 
-- [ ] T037 Implement owner cancellation reason/audit and operator refund adjudication/Paymob processing. The operator may deny requests within 14 days for heavy use or repeated requests; no usage-based eligibility checks apply in Phase 3b. A usage-based rule may be researched after Phase 4 progress logging.
-- [ ] T038 Implement append-only integer-piaster sale, fee-settlement, gateway-payout-received, refund, fee-allocation, payout, and platform-top-up journals with reconciliation. Operator records payouts monthly; only sales older than 14 days are eligible.
+- [ ] T037 Implement operator refund adjudication/Paymob processing. The operator may deny requests within 14 days for heavy use or repeated requests; no usage-based eligibility checks apply in Phase 3b. A usage-based rule may be researched after Phase 4 progress logging.
+- [ ] T038 Implement append-only integer-piaster refund reversal, fee-allocation, payout, and platform-top-up journals with reconciliation. Phase 3a implements sale/fee-settlement/gateway-payout-received journals. Operator records payouts monthly; only sales older than 14 days are eligible.
 - [ ] T062 Implement the separate course-question authoring/projection/answer service after T061 fails; do not alter exam question/answer tables or migration 0024 trigger.
 - [ ] T073 Implement monthly payout processing against matured sales and operator-configurable schedule/minimum, defaulting to 200 EGP, after T072's intended failures are observed.
 - [ ] T074 Add localized refund decision, payout, and MCQ practice states; preserve honest outcomes and existing authorization.
@@ -160,7 +164,7 @@ Tasks are grouped by delivery phase. Every logic/security implementation follows
 
 ## Future Research: Automatic Plan Renewal (not in a delivery phase)
 
-**Purpose**: Automatic recurring billing is future research only. Current plans, prices, paid-course and video-hour limits, commissions, one-month purchase, manual renewal, reminders, and grace period belong to Phases 1 and 3a.
+**Purpose**: Automatic recurring billing is future research only. Current plans, prices, paid-course and video-hour limits, commissions, one-month purchase, manual renewal, reminders, and teacher-plan-only grace period belong to Phases 1 and 3a.
 
 - [ ] T056 Research Paymob recurring payment methods and wallet/token compatibility only after manual renewal ships; do not design or implement a subscription state machine now.
 - [ ] T057 If recurring billing is later approved, add a new spec and failing tests before implementation.
@@ -168,7 +172,7 @@ Tasks are grouped by delivery phase. Every logic/security implementation follows
 
 ## Cross-phase sequencing and quality gates
 
-- T001–T005, T059, T070, and T077 → T006–T013, T060, and T071; T014–T017 and T064 → T018–T025, with T079 → T018/T019/T080; T026–T031, T063, T065, T068, and T078 → T032–T034, T036, T041, T048, T066, and T069; T029, T061, T067, and T072 → T037, T038, T062, T073, T074, and T076; T042–T045 → T046–T047 and T049–T052. T075 must be complete before live launch, not before development.
+- T001–T005, T059, T070, and T077 → T006–T013, T060, and T071; T014–T017 and T064 → T018–T025, with T079 → T018/T019/T080; T026–T031, T063, T065, T068, T078, T081, and T082 → T032–T034, T036, T041, T048, T066, T069, T083, and T084; T029, T061, T067, and T072 → T037, T038, T062, T073, T074, and T076; T042–T045 → T046–T047 and T049–T052. T075 must be complete before live launch, not before development.
 - Phase 1–2 tests use owner/non-owner checks only and do not depend on enrollment state. T032 first adds enrollment and outbox schema in Phase 3a. T026/T061 use test schema with RLS enabled and no policies; allowed-case tests must fail due to missing policy, then prove policy behavior. T063 deletion tests run after enrollment exists. T068 precedes T069, which precedes T066 reminder scheduling. T048 depends on payment/enrollment and protected grants, before Phase 4 catalog/search.
 - Never implement payment confirmation or mutable balance before its failing tests. Never write an RLS migration before the corresponding denial probe exists and has failed against the absent policy/behavior.
 - New `tests/unit` files that use `vi.mock`, `vi.doMock`, `vi.resetModules`, or replace module exports must be added to `mockedTests` in `vitest.config.mts` in the same implementation change. Preserve the 37-file inventory rule stated in AGENTS.md when relevant.
@@ -186,17 +190,17 @@ Tasks are grouped by delivery phase. Every logic/security implementation follows
 | FR-004 | T003, T009 |
 | FR-005 | T002, T007 |
 | FR-006 | T026, T036, T048 |
-| FR-007 | T027, T032, T034 |
+| FR-007 | T027, T032, T034, T082, T083 |
 | FR-008 | T028, T034, T036 |
 | FR-009 | T015, T016, T020, T036 |
 | FR-010 | T021, T023, T077 |
 | FR-011 | T027, T030, T033, T034 |
 | FR-012 | T027, T033, T034 |
-| FR-013 | T029, T034, T038 |
+| FR-013 | T029, T034, T038, T081 |
 | FR-014 | T034, T038 |
-| FR-015 | T029, T037, T074 |
+| FR-015 | T028, T037, T074, T084 |
 | FR-016 | T064, T079, T080 |
-| FR-017 | T029, T034 |
+| FR-017 | T034, T081 |
 | FR-018 | T008, T012, T069 |
 | FR-019 | T042, T043, T046, T047 |
 | FR-020 | T012, T024, T040, T051 |

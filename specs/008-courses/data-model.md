@@ -138,11 +138,11 @@ See the shared Platform Operator Capability section above; it supplies the opera
 
 | Column | Keys / constraints / index | RLS summary | States / transitions |
 |---|---|---|---|
-| `id uuid` | PK | Teacher sees own; operators manage; no client mutation of period | Pending/active/expired/cancelled; one-time plan period |
+| `id uuid` | PK | Teacher sees own; operators manage; no client mutation of period | Pending/scheduled/active/expired/cancelled; expiry job or access-time check activates a scheduled period when `starts_at <= now()` |
 | `teacher_user_id uuid` | FK → auth users; index by teacher, start/end | Same | Authenticated teacher is subject |
 | `plan_id uuid` | FK → Plan; plan snapshot recommended | Same | Selected plan |
 | `payment_order_id uuid?` | FK → Payment Order; unique where non-null | Same | Verified successful payment activates paid period; Free may have no payment order |
-| `starts_at timestamptz`, `ends_at timestamptz` | `ends_at > starts_at`; indexed | Server-time access | One calendar month per purchased period |
+| `starts_at timestamptz`, `ends_at timestamptz` | `ends_at > starts_at`; indexed; no-overlap constraint for periods per teacher | Server-time access | One calendar month per purchased period; early renewal starts exactly at the current period's `ends_at` and remains scheduled until activation |
 | `grace_ends_at timestamptz?` | `>= ends_at`; index | Server-only enforcement | Three-day grace; no period activated by unverified payment |
 | `created_at timestamptz` | Server timestamp | Same | Immutable period; renewal creates another row |
 
@@ -153,7 +153,7 @@ See the shared Platform Operator Capability section above; it supplies the opera
 | `id uuid` | PK | Buyer reads own order; operator limited support projection; provider secrets hidden | created → pending → paid/failed/expired/refunded |
 | `buyer_user_id uuid` | FK → auth users; index | Own order only | Set from auth, including guardian payer where permitted |
 | `beneficiary_learner_user_id uuid?` | FK → auth users; required for course purpose; null for teacher-plan purpose | Learner projection follows enrollment policy | Course enrollment beneficiary is fixed at order creation |
-| Buyer/beneficiary authorization | Cross-row database constraint/trigger checks buyer is beneficiary or linked guardian; ages 15–17 allow learner or linked guardian. Under-15 requires guardian payer. | Server validates age/guardian link at order creation; webhook cannot change beneficiary | For teacher-plan purpose beneficiary is null; verified course-payment webhook enrolls the stored beneficiary learner |
+| Buyer/beneficiary authorization | Cross-row database constraint/trigger: under 15, buyer must be the linked guardian; ages 15–17, buyer may be learner or linked guardian; otherwise buyer must be learner | Server validates age/guardian link at order creation; webhook cannot change beneficiary | For teacher-plan purpose beneficiary is null; verified course-payment webhook enrolls the stored beneficiary learner |
 | `purpose text`, `course_id uuid?`, `plan_id uuid?` | FKs; exactly one target by purpose constraint | Own order | Course or teacher-plan purchase |
 | `price_piasters bigint`, `currency text`, `access_duration_snapshot jsonb?` | Nonnegative; immutable at creation | Own order | Price at order creation applies if offer changes later |
 | `provider text`, `provider_order_id text?`, `provider_transaction_id text?` | Unique provider identifiers when present | Server-only mapping except safe status | Never accept browser return as payment authority |
@@ -185,12 +185,12 @@ Email Outbox events in scope: plan reminders at 7 and 1 days before expiry, teac
 
 | Column | Keys / constraints / index | RLS summary | States / transitions |
 |---|---|---|---|
-| `id uuid` | PK | Learner and course owner through authorized projection; operator as needed | active → expired/cancelled/refunded; course takedown independently blocks access |
-| `course_id uuid`, `learner_user_id uuid` | FKs; indexed; partial unique index `(course_id, learner_user_id) WHERE status = 'active'` | Same | No duplicate active enrollment; concurrent activation idempotent |
+| `id uuid` | PK | Learner and course owner through authorized projection; operator as needed | scheduled → active → expired/cancelled/refunded; course takedown independently blocks access |
+| `course_id uuid`, `learner_user_id uuid` | FKs; indexed; partial unique index `(course_id, learner_user_id) WHERE status = 'active'`; scheduled rows are outside this index until activated | Same | No duplicate active enrollment; concurrent activation idempotent |
 | `payment_order_id uuid?` | FK → Payment Order; unique when present | Same | Null for zero-price enrollment |
 | `source text`, `price_paid_piasters bigint`, `currency text` | Nonnegative, immutable snapshots | Same | Paid order or zero-priced source; no sale ledger event for zero price |
 | `starts_at timestamptz`, `ends_at timestamptz?` | Index; null only for explicit unlimited | Server-time access check | Starts at confirmation, or prior end for early renewal |
-| `status text`, `cancelled_at timestamptz?`, `cancel_reason text?` | State check/index; partial unique active index on course/learner | Server controlled | Scheduled job flips expired rows; every access compares server time; renewal inserts a new immutable row; takedown immediately denies access; refund decision separate |
+| `status text`, `cancelled_at timestamptz?`, `cancel_reason text?` | CHECK includes scheduled, active, expired, cancelled, refunded; index by state; partial unique active index on course/learner | Server controlled | Early renewal is inserted as scheduled while the current row remains active; expiry job or access-time check first expires elapsed rows, then activates due rows when `starts_at <= now()`; every access compares expiry with server time; renewal inserts a new immutable row; takedown immediately denies access; refund decision separate |
 | `created_at`, `updated_at timestamptz` | Server timestamps | Same | State changes audited; renewal inserts a new immutable row |
 
 ## Phase 3b: refunds, payouts, and MCQ practice
