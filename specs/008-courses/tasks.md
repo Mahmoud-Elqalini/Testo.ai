@@ -6,34 +6,38 @@
 
 ## Task format
 
-Tasks are grouped by delivery phase. Every logic/security implementation follows Constitution VIII strict Red-Green-Refactor: author the test first, run it, confirm it fails for the intended missing behavior, then implement the minimum change and refactor with tests green. A migration is not written before its denial/invariant tests exist. Each phase is independently testable and deployable behind its own available route/release gate; a later phase is not needed to validate an earlier one. `[P]` means separate files and no dependency on incomplete work. Paths are planned targets and must be checked against repository conventions before implementation.
+Tasks are grouped by delivery phase. Every logic/security implementation task names one or more test-first task IDs, and must wait until those tests run and fail for the intended missing behavior before implementation (Constitution VIII Red-Green-Refactor). A migration is not written before its denial/invariant tests exist. A task that adds tests is its own test evidence; research/planning tasks must record their validation artifact. Each phase is independently testable and deployable behind its own available route/release gate; a later phase is not needed to validate an earlier one. `[P]` means separate files and no dependency on incomplete work. Paths are planned targets and must be checked against repository conventions before implementation.
 
 ## Phase 1: Eligibility, operator, plans, authoring, private materials
 
-**Goal**: All new registrations pass private DOB-based age rules; guardian-created under-15 accounts use a unique guardian-controlled email alias and recorded link/consent; teachers apply through a form, record a placeholder terms version, and require approval; teacher approval/rejection is visible in product; operator is provisioned; per-plan caps/configuration exist; owners can author courses and private materials.
+**Goal**: All new registrations follow age and account decisions in `spec.md`; teachers apply through a form, record a placeholder terms version, and require approval; teacher approval/rejection is visible in product; primary and backup operators are provisioned; per-plan caps/configuration exist; owners can author courses and private materials.
 
 **Independent test/deploy checkpoint**: Local Supabase security probes demonstrate deny-by-default RLS and owner/operator allow paths; private DOB, all-registration age checks, consent/payer, and publisher-age checks pass; unapproved teacher cannot create; owner draft/lesson/material, cover privacy, and plan configuration work. Phase 1 tests use only owner/non-owner authorization and do not need enrollment rows or statuses. No public listing is introduced. Live learner use remains gated on legal approval.
 
-**Blocked on**: First operator SQL provisioning; verify R2 CORS and Workers limits before upload activation. Phase 1 development uses a placeholder terms-version string; final legal terms and course privacy/content policy gate live launch only. There are no existing accounts to backfill.
+**Blocked on**: Primary and backup operator SQL provisioning and tested login/action; verify R2 CORS and Workers limits before upload activation. Phase 1 development uses a placeholder terms-version string; approved legal terms (OQ32) and course privacy/content policy gate live launch only. Custom SMTP provider selection and Auth confirmation delivery (OQ27) must be configured and tested before any live signup. There are no existing accounts to backfill.
 
 ### Tests first (run and observe failure before implementation)
 
 - [ ] T001 [P] Add SQL denial/allow matrix for new approval, operator-capability, course, lesson, asset, and audit tables in `supabase/tests/008-courses/phase-1-rls.sql`; cover anon, unapproved, unrelated account, owner, and non-operator operator attempts.
 - [ ] T002 [P] Add service contract tests for approval-required create, owner-only draft/lesson edit, same-owner group link, owner self-link invariants, first-course review state, subsequent-course behavior, constrained course status transitions, soft deletion, hard-delete denial after any enrollment/counting condition, and soft-deleted free-course counting in `tests/unit/services/course-authoring.test.ts`. Active-enrollment deletion is Phase 3a (T063).
 - [ ] T003 [P] Add unsafe Markdown payload tests for block/inline rendering, with links and images rejected, in `tests/unit/lib/course-markdown.test.ts`.
-- [ ] T059 [P] Add failing signup/authorization tests for private DOB and under-4 denial across all new registrations; guardian-created under-15 account with guardian-controlled email, child sign-in, link/consent and guardian payer; learner-or-guardian consent/payer ages 15–17; guardian watermark identity; publisher age 18+ and approval; teacher terms version/timestamp; private operator capability; teacher application intake; and operator self-review denial.
-- [ ] T077 [P] Add tests-first coverage for the unique guardian-controlled under-15 plus-address alias, account activation only after guardian clicks its verification link, unverified-account localized AR/EN guidance to check the guardian inbox and try a plus-address-supporting provider such as Gmail, no provider-support detection, and watermarking the guardian primary account email resolved through the guardian link.
+- [ ] T059 [P] Add failing signup/authorization tests for private DOB and under-4 denial across all new registrations; under-15 account/login/verifier behavior per the single product decision in `spec.md` G2; learner-or-guardian consent/payer ages 15–17; guardian watermark identity; publisher age 18+ and approval; teacher terms version/timestamp; private operator capability; teacher application intake; and operator self-review denial.
+- [ ] T077 [P] Add tests-first coverage for the under-15 account/login/activation and watermark contract in `spec.md` G2, including unsupported-alias-provider handling and verification.
+- [ ] T090 [P] Add tests-first coverage that an independent backup operator can authenticate and perform a permitted review before pilot, and database checks reject self-approval for application, refund, payout, and teacher-debit write-off.
+- [ ] T091 [P] Add an Auth email-delivery integration check for confirmation-link delivery, SPF/DKIM/DMARC readiness, failure monitoring, and configured low signup rate limit; fail the live-signup gate if custom SMTP is absent or unverified.
+- [ ] T106 Track legal approval/versioning of final teacher terms as a live-launch gate (OQ32); the placeholder permits development and does not satisfy live onboarding.
 - [ ] T004 [P] Add R2 upload/read grant tests for owner allow, non-owner deny, presigned direct upload, 50 MB configurable default, and `download_allowed` enforcement in `tests/unit/services/course-material-storage.test.ts`. Verify CORS and Workers request-size limits in Phase 1. Do not query enrollment state in Phase 1.
 - [ ] T005 Create test tables with RLS enabled and no policies (or use fixtures), run allow tests including T059 and T077 and confirm authorization failures; record intended red evidence. A missing-relation failure is invalid. Do not begin Phase 1 implementation until red evidence is recorded.
 
 ### Implementation after red evidence
 
-- [ ] T006 Add private DOB, guardian link/consent, teacher-terms, course lifecycle/takedown/soft-delete, approval/operator/lesson/asset/audit, plan, payment-configuration, and limits configuration schema with RLS/restrictive grants. Do not add account roles. Store `video_hour_cap_hours` on Plan; keep upload/gateway/payout, `max_concurrent_video_processing` (default 3), and `teacher_debit_write_off_trigger` settings in Configuration.
-- [ ] T007 Add narrowly-scoped ownership/age/approval/operator database operations, pinned `search_path`, safe grants, same-owner group validation, publisher age and placeholder-terms-version checks, auditable transitions, and operator-only plan/gateway-fee/upload-size/payout configuration.
-- [ ] T008 Implement the separately authorized `/operator` route and teacher application form/review, first-course review, in-product approval/rejection status, plan/configuration, payout configuration, free-course/hour limits, and upload-size management. Legal terms text gates live launch only; localize in both languages.
-- [ ] T009 Implement owner course/lesson draft authoring, constrained lifecycle transitions, soft deletion, safe Markdown validation/rendering, ordering, and publication readiness checks using existing dashboard/theme/i18n conventions.
-- [ ] T060 Implement age/consent-aware registration with a unique guardian-controlled under-15 plus-address alias, activate the child account only after guardian email verification, show localized AR/EN inbox guidance while unverified without detecting provider support, resolve the guardian primary email for watermarking, and retain placeholder teacher terms version, publisher-age/approval checks, and one-time operator provisioning after tests fail first. Username-based child login remains future work only if guardians report problems; keep relationships/capabilities out of profile role.
-- [ ] T010 Implement presigned direct-to-R2 private material upload and owner-only short-lived read/download grants; unrelated and learner access remains denied until Phase 3a enrollment checks exist.
+- [ ] T006 Add private DOB, guardian link/consent, teacher-terms, course lifecycle/takedown/soft-delete, approval/operator/lesson/asset/audit, plan, payment-configuration, and limits configuration schema with RLS/restrictive grants after T001/T002/T004/T059/T077/T090/T091 intended failures. Do not add account roles. Store `video_hour_cap_hours` on Plan; keep upload/gateway/payout, `max_concurrent_video_processing` (default 3), and `teacher_debit_write_off_trigger` settings in Configuration.
+- [ ] T007 Add narrowly-scoped ownership/age/approval/operator database operations, pinned `search_path`, safe grants, same-owner group validation, publisher age and placeholder-terms-version checks, auditable transitions, and operator-only plan/gateway-fee/upload-size/payout configuration after T001/T002/T059/T067 intended failures.
+- [ ] T008 Implement the separately authorized `/operator` route and teacher application form/review, first-course review, in-product approval/rejection status, plan/configuration, payout configuration, free-course/hour limits, and upload-size management after T001/T059/T067/T090 intended failures. Legal terms text gates live launch only; localize in both languages.
+- [ ] T009 Implement owner course/lesson draft authoring, constrained lifecycle transitions, soft deletion, safe Markdown validation/rendering, ordering, and publication readiness checks using existing dashboard/theme/i18n conventions after T002/T003/T070 intended failures.
+- [ ] T060 Implement age/consent-aware registration per `spec.md` G2, then retain placeholder teacher terms version, publisher-age/approval checks, and primary/backup operator provisioning after T059/T077/T090 intended failures are observed. Keep relationships/capabilities out of profile role.
+- [ ] T092 Provision the tested backup operator and configure/test custom SMTP before enabling live signup after T090/T091 intended failures are observed; keep live signup disabled on delivery failure.
+- [ ] T010 Implement presigned direct-to-R2 private material upload and owner-only short-lived read/download grants after T004 intended failures; unrelated and learner access remains denied until Phase 3a enrollment checks exist.
 - [ ] T011 Add matching integration coverage for retries, CORS/Workers size limits, concurrent reorder/update, missing R2 object, and failed/interrupted upload state.
 - [ ] T012 Review screen states and visual regression in English/LTR, Arabic/RTL, light/dark, desktop/mobile; verify Manjam design tokens, focus, keyboard, and no dead controls.
 - [ ] T013 Re-run phase-1 security tests and confirm unauthorized cases deny; inspect RLS, grants, and server-only secrets; record deploy evidence. Real learner signup remains gated on legal review of age/consent evidence.
@@ -46,7 +50,7 @@ Tasks are grouped by delivery phase. Every logic/security implementation follows
 
 **Independent test/deploy checkpoint**: Provider contract tests plus the owner-only allow/deny/expiry matrix pass; anonymous and non-owner callers are denied without querying enrollment states. Bunny trial notes prove behavior on Android/iOS, Egypt fixed/mobile, allowed domains, email watermark, and HLS segment token expiry. Per-plan total-hour enforcement includes the free-priced course. Phase can deploy with video controls disabled until all provider checks pass.
 
-**Blocked on**: Phase 1 owner/approval contracts and verified CORS/Workers limits; start Bunny trial only now; confirm overlay/fullscreen/tamper behavior and HLS expiration; measure the fixed 60-second revocation bound.
+**Blocked on**: Phase 1 owner/approval contracts and verified CORS/Workers limits; resolve OQ31 and validate duration reservation before enabling upload beyond an allowlisted trial; confirm overlay/fullscreen/tamper behavior and HLS expiration; measure the fixed 60-second revocation bound.
 
 ### Tests first
 
@@ -55,19 +59,25 @@ Tasks are grouped by delivery phase. Every logic/security implementation follows
 - [ ] T016 [P] Add token expiry tests for manifest and segment requests, including cancellation/expiry during playback, in `tests/integration/video-access-expiry.test.ts`.
 - [ ] T064 [P] Add tests for provider-confirmed `duration_seconds`, Plan `video_hour_cap_hours`, and the one free-priced course maximum of 5 hours counting toward the total; count only ready, non-deleted videos, including unpublished courses and courses with a free price.
 - [ ] T079 [P] Add tests-first coverage for cap enforcement exactly at provider processing completion, `rejected_over_limit` state, localized owner message, and lesson publish-readiness denial.
+- [ ] T103 [P] Add tests-first coverage for server-returned watermark identity, randomized position, semi-transparency, fullscreen inclusion, tamper pause, guardian-resolved identity, and stated provider limitations.
+- [ ] T104 [P] Add tests-first coverage for localized video processing/failed/retry UI states, RTL/LTR, light/dark, keyboard accessibility, and disabled publish readiness until media is ready.
 - [ ] T086 [P] Add tests-first coverage denying a new Bunny upload session when ready, non-deleted teacher video hours already meet the Plan cap.
 - [ ] T087 [P] Add tests-first coverage for the operator-configurable maximum of 3 uploading/processing videos per teacher; deny another session at the configured limit.
 - [ ] T088 [P] Add tests-first coverage that `rejected_over_limit` immediately requests Bunny asset deletion through the adapter and that reconciliation retries a failed provider deletion until it succeeds.
 - [ ] T089 [P] Add concurrent provider-completion tests proving the per-teacher serialized cap check prevents two videos from both passing when together they exceed the Plan cap.
+- [ ] T093 [P] Test concurrent upload-session admission with active session duration reservations (one request succeeds when capacity is exhausted), reservation TTL cleanup at provider expiry, attempt rate limits, and locking across simultaneous sessions; encode the selected OQ31 policy.
+- [ ] T094 [P] Test Bunny callback authentication/fallback to authenticated API lookup, duplicate `EventId` handling, and prevention of state changes from unauthenticated payloads.
+- [ ] T095 [P] Test Bunny delete queue creation/retry for rejection, owner deletion, replacement, and course deletion, plus daily orphan reconciliation.
 - [ ] T017 Run tests against the absent adapter/current schema and record intended failures before writing the Bunny adapter or video access code.
 
 ### Implementation after red evidence
 
-- [ ] T018 Add provider-neutral video asset state and Bunny mapping without storing provider IDs as public identifiers; enforce the operator-configurable 2 GB video-size default and max concurrent processing setting, deny upload sessions at the existing ready-hour cap, and represent over-limit rejection; protect owner upload credentials.
+- [ ] T018 Add provider-neutral video asset state and Bunny mapping without storing provider IDs as public identifiers; enforce the operator-configurable 2 GB video-size default and max concurrent processing setting, deny upload sessions at the ready-hour plus active-reservation cap under OQ31, and represent over-limit rejection; protect owner upload credentials after T014/T064/T079/T086/T087/T089/T093 intended failures.
 - [ ] T019 Implement Bunny direct upload/processing adapter and reconcile provider callbacks/status without trusting client-supplied provider state; serialize per-teacher cap checks on confirmed duration, count ready non-deleted videos including unpublished courses, and immediately delete rejected Bunny assets with reconciliation retries after T088/T089's intended failures are observed.
-- [ ] T020 Implement the Phase 2 server-checked short-lived owner-only playback grant; cover manifests and HLS segments; no video download endpoint. Learner playback is deferred to Phase 3a after enrollment schema and denial tests.
-- [ ] T021 Render the server-returned per-viewer identity overlay (learner email, guardian primary account email resolved through guardian link under 15), with random repositioning, semi-transparency, fullscreen container inclusion, and tamper pause. Record provider limitations; it is a deterrent, not prevention.
-- [ ] T022 Add player processing/failed/retry states, localized EN/AR and theme/direction support; do not mark a course publish-ready until video is ready.
+- [ ] T096 Implement session admission locking/TTL cleanup/rate limiting, callback authentication or trusted API lookup, and all-cause Bunny deletion/reconciliation after T093–T095 intended failures are observed.
+- [ ] T020 Implement the Phase 2 server-checked short-lived owner-only playback grant after T015/T016 intended failures; cover manifests and HLS segments; no video download endpoint. Learner playback is deferred to Phase 3a after enrollment schema and denial tests.
+- [ ] T021 Render the server-returned per-viewer identity overlay after T103 intended failures, with random repositioning, semi-transparency, fullscreen container inclusion, and tamper pause. Record provider limitations; it is a deterrent, not prevention.
+- [ ] T022 Add player processing/failed/retry states, localized EN/AR and theme/direction support after T014/T079/T104 intended failures; do not mark a course publish-ready until video is ready.
 - [ ] T080 Implement localized `rejected_over_limit` owner messaging and keep the lesson from becoming publish-ready after T079's intended failures.
 - [ ] T023 Run provider trial from Egypt fixed/mobile and abroad; record start latency, segment expiry behavior, watermark, allowed domains, Android/iOS playback, and 60-second revocation. Reassess SC-007 1,000-viewer target without claiming it passed unless measured.
 - [ ] T024 Review visual regression and keyboard/player accessibility in both languages, directions, themes, and desktop/mobile sizes.
@@ -79,35 +89,40 @@ Tasks are grouped by delivery phase. Every logic/security implementation follows
 
 **Independent test/deploy checkpoint**: Payment state handling, idempotent webhook processing, enrollment/expiry, per-plan access checks, outbox idempotency/retry bounds, and checkout-to-lesson journey pass. Pending, expired, cancelled, unrelated, and anonymous access is denied. Live Paymob and email delivery remain gated on merchant verification, legal/tax review, and provider/pricing confirmation.
 
-**Blocked on**: Phases 1–2; Paymob TEST account; merchant verification, legal/tax approval, and actual fee schedule for live; selected email API provider and pricing (OQ27). Placeholder teacher terms allow development; final terms gate live launch only. Automatic recurring billing and Marketplace/Send remain out of scope.
+**Blocked on**: Phases 1–2; Paymob TEST account; merchant verification, legal/tax approval, and actual fee schedule for live; selected email API provider and pricing (OQ27). Placeholder teacher terms allow development; approved final terms gate live launch (OQ32). Automatic recurring billing and Marketplace/Send remain out of scope.
 
 ### Tests first
 
 - [ ] T026 [P] Create payment/enrollment tables with RLS enabled and no policies in the test fixture, then add allow-path tests for authenticated purchase ownership and active enrollment; they must fail because authorization is absent, not because a relation is missing. Test unauthorized denials after policies are added.
 - [ ] T027 [P] Add tests for duplicate/concurrent Paymob orders, immutable price/duration snapshots, verified/invalid HMAC, late/duplicate/out-of-order webhook delivery, payment confirmation delay, reconciliation, and idempotent enrollment in `tests/unit/services/course-payment.test.ts`.
+- [ ] T097 [P] Add a concurrency test delivering one identical webhook ten times in parallel and assert exactly one fulfillment, enrollment, and financial effect; verify distinct cumulative partial-refund events are processed while replays of each event deduplicate; test expired-order payment, duplicate paid orders, mid-flight takedown, `paid_unfulfilled`, bounded retries, and automatic refund command.
+- [ ] T098 [P] Add concurrent enrollment renewal tests for finite and unlimited access: overlapping scheduled/active periods fail with SQLSTATE `23P01`; valid renewal begins at the prior end.
 - [ ] T078 [P] Add tests-first coverage for course-order beneficiary authorization (under-15 linked guardian only; ages 15–17 learner or linked guardian; otherwise learner only), rejection of unrelated payers, required/null beneficiary by order purpose, and webhook enrollment of the beneficiary rather than the buyer.
-- [ ] T028 [P] Add tests for finite/unlimited expiry, atomic expiry of elapsed active rows before scheduled-renewal activation by job/access-time check when `starts_at <= now()`, partial unique active index excluding scheduled rows, new immutable renewal row semantics, teacher-plan early renewal starting at current `ends_at` with no-overlap enforcement, operator takedown including unlimited access, suspension behavior, and owner cancellation reason/audit with immediate access stop in `tests/unit/services/course-enrollment.test.ts`.
+- [ ] T028 [P] Add tests for finite/unlimited expiry, atomic expiry of elapsed active rows before scheduled-renewal activation by job/access-time check when `starts_at <= now()`, no-overlap exclusion constraint for scheduled/active periods, new immutable renewal row semantics, teacher-plan early renewal starting at current `ends_at` with no-overlap enforcement, operator takedown including unlimited access, suspension behavior, and owner cancellation reason/audit with immediate access stop in `tests/unit/services/course-enrollment.test.ts`.
 - [ ] T030 [P] Add Paymob webhook signature and reconciliation contract tests.
 - [ ] T065 [P] Add tests for one-time monthly teacher-plan purchase, manual renewal, 7-day/1-day reminder scheduling, idempotent reminder enqueue, and the fixed 3-day grace period.
 - [ ] T068 [P] Add failing tests for Email Outbox idempotency key/uniqueness, pending/sent/failed status, bounded retries, localized AR/EN templates, HTTP API adapter success/failure, and provider failure handling. Use a fake/test HTTP endpoint; do not select a production provider before OQ27 is resolved.
 - [ ] T031 Add checkout-to-lesson end-to-end tests with RLS enabled and no policies first; allowed tests fail on authorization, then policies prove deny/allow. Never count “relation does not exist” as valid red evidence.
 - [ ] T063 Add hard-delete-denied-after-any-enrollment tests, soft-delete behavior and soft-deleted free-course-counting tests, and operator takedown behavior tests after enrollment tables exist. Takedown is separate from deletion.
 - [ ] T081 [P] Add Phase 3a tests-first coverage for sale and fee_settlement journals per payment, plus gateway_payout_received per confirmed settlement, using integer piasters and half-up fee/commission rounding; assert each journal sums to zero and duplicate payment/settlement processing is idempotent.
-- [ ] T082 [P] Add tests-first coverage for zero-price enrollment with no payment order or ledger sale, while retaining eligibility/age checks and the partial unique active-enrollment rule.
+- [ ] T099 [P] Add tests-first coverage for plan_purchase and plan_refund journal types, settlement-batch variance/reconciliation, actual-versus-estimated fees, and daily reconciliation visibility.
+- [ ] T082 [P] Add tests-first coverage for zero-price enrollment with no payment order or ledger sale, while retaining eligibility/age checks and the scheduled/active enrollment non-overlap constraint.
 - [ ] T085 [P] Add Phase 3a tests-first coverage that unpublishing removes a course from catalog/search and denies new purchases, preserves access for active learners through enrollment end, allows prior-learner renewal, and only takedown stops existing access immediately.
 
 ### Implementation after red evidence
 
-- [ ] T032 Add Paymob order (including immutable beneficiary), enrollment with partial unique active `(course_id, learner_user_id)` index, Teacher Plan Period with a per-teacher no-overlap constraint, sale ledger, audit, Email Outbox, and localized template tables with deny-by-default RLS; refund and course-question tables belong to Phase 3b.
-- [ ] T033 Implement Paymob intention/order creation, checkout redirect, verified webhook callback, status reconciliation, and narrow provider adapter; pending grants no access.
+- [ ] T032 Add Paymob order (including immutable beneficiary), enrollment with scheduled/active half-open range exclusion constraint, Teacher Plan Period with a per-teacher no-overlap constraint, sale ledger, audit, Email Outbox, and localized template tables with deny-by-default RLS after T026/T028/T068/T098 intended failures; refund and course-question tables belong to Phase 3b.
+- [ ] T033 Implement Paymob intention/order creation, checkout redirect, verified webhook callback, status reconciliation, and narrow provider adapter after T027/T030 intended failures; pending grants no access.
 - [ ] T034 Implement idempotent webhook success processing; snapshot Plan rate and gateway fee config, record balanced sale/fee-settlement journals after T081's intended failures are observed, record gateway-payout-received journals idempotently for confirmed settlements, atomically enroll the stored beneficiary learner after T078's intended failures are observed, and schedule expiry updates while checking expiry against server time at every access.
-- [ ] T083 Implement eligible zero-price course enrollment without a payment order or ledger sale, preserving age/eligibility checks and enforcing the active-enrollment partial unique index after T082's intended failures are observed.
+- [ ] T100 Implement durable verified webhook inbox, locked order processing, split payment/fulfillment states, beneficiary fulfillment, bounded paid-unfulfilled retries and separate automatic refund command after T027/T030/T078/T097 intended failures are observed.
+- [ ] T101 Implement plan purchase/refund journals and settlement variance reconciliation after T099's intended failures are observed; keep recognition mapping behind accountant approval.
+- [ ] T083 Implement eligible zero-price course enrollment without a payment order or ledger sale, preserving age/eligibility checks and enforcing scheduled/active non-overlap after T082/T098 intended failures are observed.
 - [ ] T084 Implement owner cancellation with required reason, audit record, and immediate access stop after T028's intended failures are observed.
 - [ ] T069 Implement the scoped persistent Email Outbox, localized AR/EN templates, idempotent enqueue/send decisions, bounded retries, delivery status/timestamps, and one narrow HTTP API email adapter after T068's intended failures are observed. Provider choice and pricing verification remain OQ27.
-- [ ] T066 Implement one-time monthly plan activation through Paymob, manual renewal with early periods starting at current `ends_at` under the no-overlap constraint, 7-day and 1-day reminder enqueue through T069, and the teacher-plan-only 3-day grace period; no automatic recurring billing.
-- [ ] T036 Extend owner-only Phase 2 grants to active learners with server-time checks; an unpublished course remains accessible to active learners through enrollment end, permits prior learners to renew while denying new buyers, and only takedown immediately denies existing access.
+- [ ] T066 Implement one-time monthly plan activation through Paymob, manual renewal with early periods starting at current `ends_at` under the no-overlap constraint, 7-day and 1-day reminder enqueue through T069, and the teacher-plan-only 3-day grace period after T065/T068 intended failures; no automatic recurring billing.
+- [ ] T036 Extend owner-only Phase 2 grants to active learners with server-time checks after T028/T031/T085 intended failures; an unpublished course remains accessible to active learners through enrollment end, permits prior learners to renew while denying new buyers, and only takedown immediately denies existing access.
 - [ ] T048 Add authenticated course detail, Paymob enrollment entry, and learner course/lesson navigation after T033–T036; public catalog/search remain Phase 4.
-- [ ] T039 Add localized learner/operator/owner checkout, payment-confirmation, expiry, and cancellation states.
+- [ ] T039 Add localized learner/operator/owner checkout, payment-confirmation, expiry, and cancellation states after T027/T028/T031 intended failures.
 - [ ] T041 Re-run Phase 3a security, concurrency, ledger reconciliation, outbox and checkout-to-lesson tests; do not enable live flows until stated blockers are resolved.
 
 ## Phase 3b: Refunds, payouts, and MCQ practice
@@ -121,17 +136,18 @@ Tasks are grouped by delivery phase. Every logic/security implementation follows
 ### Tests first
 
 - [ ] T029 [P] Add Phase 3b integer-piaster tests for refund reversal, fee allocation, payout, platform-top-up, and `teacher_debit_write_off` journals; verify sign convention, platform cash deficit coverage, each journal's zero sum, debit carry-forward/deduction from future earnings, configured operator-triggered write-off when no future earnings remain, and no repayment request to the teacher. Also test negative carry-forward, monthly payout eligibility for sales older than 14 days, configurable 200 EGP minimum, operator-recorded payouts, and reconciliation; updates/deletes deny. Phase 3a sale, fee-settlement, and gateway-settlement journal tests are T081.
+- [ ] T102 [P] Test a day-13 refund request decided on day 16 while payout is attempted: open hold blocks payout, rejection releases it, approval retains hold through provider completion, and fee allocation is applied exactly once; test post-payout exception debt and independent write-off approval.
 - [ ] T061 [P] Add tests for separate MCQ course-question/answer tables, owner-only authoring, active enrollment, pending/expired/cancelled/other/anonymous denials, hidden correct choice, server evaluation and idempotent retry. Test setup creates tables with RLS and no policies so allow tests fail for missing access policy.
-- [ ] T067 [P] Add authorization tests proving an operator cannot review or adjudicate their own teacher application, course, refund, or payout, including when the operator is also a teacher, buyer, or payee.
+- [ ] T067 [P] Add authorization tests proving an operator cannot review or adjudicate their own teacher application, course, refund, payout, or teacher-debit write-off, including when also a teacher, creator, buyer, beneficiary, or payee.
 - [ ] T072 [P] Add failing payout policy tests for monthly processing, matured-sale-only balances, configurable 200 EGP minimum, and denied self-review.
 
 ### Implementation after red evidence
 
-- [ ] T037 Implement operator refund adjudication/Paymob processing. The operator may deny requests within 14 days for heavy use or repeated requests; no usage-based eligibility checks apply in Phase 3b. A usage-based rule may be researched after Phase 4 progress logging.
-- [ ] T038 Implement append-only integer-piaster refund reversal, fee-allocation, payout, platform-top-up, and operator-triggered `teacher_debit_write_off` journals with reconciliation after T029's intended failures. Carry teacher debits forward against future earnings and write off to platform expense only when the configured trigger applies and no future earnings remain; never request teacher repayment. Phase 3a implements sale/fee-settlement/gateway-payout-received journals. Operator records payouts monthly; only sales older than 14 days are eligible.
+- [ ] T037 Implement refund adjudication/Paymob processing after T029/T102 intended failures; enforce hold lifecycle and exact-once fee allocation. The operator may deny requests within 14 days for heavy use or repeated requests; no usage-based eligibility checks apply in Phase 3b. A usage-based rule may be researched after Phase 4 progress logging.
+- [ ] T038 Implement append-only integer-piaster refund reversal, fee-allocation, payout, platform-top-up, and independently approved `teacher_debit_write_off` journals with reconciliation after T029/T067/T072/T102 intended failures. Carry teacher debits forward against future earnings and write off to platform expense only when the configured trigger applies and no future earnings remain; never request teacher repayment. Phase 3a implements sale/fee-settlement/gateway-payout-received journals. Operator records payouts monthly; only mature, unheld sales are eligible.
 - [ ] T062 Implement the separate course-question authoring/projection/answer service after T061 fails; do not alter exam question/answer tables or migration 0024 trigger.
-- [ ] T073 Implement monthly payout processing against matured sales and operator-configurable schedule/minimum, defaulting to 200 EGP, after T072's intended failures are observed.
-- [ ] T074 Add localized refund decision, payout, and MCQ practice states; preserve honest outcomes and existing authorization.
+- [ ] T073 Implement monthly per-sale payout processing against mature, unheld sales and operator-configurable schedule/minimum, defaulting to 200 EGP, after T072/T102 intended failures are observed.
+- [ ] T074 Add localized refund decision, payout, and MCQ practice states after T029/T061/T072 intended failures; preserve honest outcomes and existing authorization.
 - [ ] T040 Verify English/Arabic, RTL/LTR, light/dark, responsive, keyboard/accessibility states for Phase 3a/3b and audit that screens do not imply unresolved refund or payout guarantees.
 - [ ] T075 Draft the course-specific privacy/content policy for legal review before live launch; this documentation task does not block development.
 - [ ] T076 Re-run Phase 3b refund, payout, MCQ authorization, concurrency, and ledger reconciliation tests; do not enable live refunds until stated legal/finance blockers are resolved.
@@ -148,14 +164,15 @@ Tasks are grouped by delivery phase. Every logic/security implementation follows
 - [ ] T042 [P] Add catalog/search tests for published-only projection, no private asset/payment/learner/operator columns, pagination, and localized empty/error states in `tests/unit/services/public-course-catalog.test.ts`.
 - [ ] T043 [P] Add production-build/data tests proving 006 synthetic fixture never appears with live published courses or in production in `tests/unit/lib/public-course-seed-boundary.test.ts`.
 - [ ] T044 [P] Add progress authorization/validation tests for active enrollment, wrong course/lesson, other learner, expired/cancelled enrollment, bounded position, and persistence after expiry in `tests/unit/services/course-progress.test.ts`.
+- [ ] T105 [P] Add tests-first coverage for localized catalog/progress loading, empty, error, long-title and unavailable-media states in both languages and directions, theme modes, keyboard access, and no horizontal overflow.
 - [ ] T045 Run focused tests against the current no-catalog service and record expected red results before integrating real catalog and progress.
 
 ### Implementation after red evidence
 
-- [ ] T046 Add published-only public projection and catalog/search service over production courses; keep private identifiers/metadata out of output.
-- [ ] T047 Replace 006 preview fixture call in public home/search with eligible live published records; remove the fixture only if 006 removal conditions are met (unset local flag, remove sole call, delete isolated fixture) and preserve a truthful empty state otherwise.
-- [ ] T049 Add private lesson progress writes/reads with server-side enrollment and lesson relationship checks, server bounds, and no progress-to-exam authorization side effect.
-- [ ] T050 Add bilingual localized loading, empty, error, long-title, and unavailable-media states. Reuse Manjam logo, semantic colors, theme/language providers, and responsive dashboard rules.
+- [ ] T046 Add published-only public projection and catalog/search service over production courses after T042/T043 intended failures; keep private identifiers/metadata out of output.
+- [ ] T047 Replace 006 preview fixture call in public home/search with eligible live published records after T042/T043 intended failures; remove the fixture only if 006 removal conditions are met (unset local flag, remove sole call, delete isolated fixture) and preserve a truthful empty state otherwise.
+- [ ] T049 Add private lesson progress writes/reads with server-side enrollment and lesson relationship checks, server bounds, and no progress-to-exam authorization side effect after T044 intended failures.
+- [ ] T050 Add bilingual localized loading, empty, error, long-title, and unavailable-media states after T042/T044/T105 intended failures. Reuse Manjam logo, semantic colors, theme/language providers, and responsive dashboard rules.
 - [ ] T051 Run visual regression for English/LTR and Arabic/RTL, light/dark, wide/tablet/narrow widths; check keyboard focus, saved preference flows, and no horizontal overflow.
 - [ ] T052 Re-run phase-4 catalog privacy, seed boundary, progress, and access-denial tests; inspect actual production response fixtures before deployment.
 
@@ -189,35 +206,39 @@ Tasks are grouped by delivery phase. Every logic/security implementation follows
 
 | Requirement | Task IDs |
 |---|---|
-| FR-001 | T008, T059, T060 |
+| FR-001 | T008, T059, T060, T092 |
 | FR-002 | T002, T008 |
 | FR-003 | T002, T006, T009, T063, T085 |
 | FR-004 | T003, T009 |
 | FR-005 | T002, T007 |
 | FR-006 | T026, T036, T048 |
-| FR-007 | T027, T032, T034, T082, T083 |
+| FR-007 | T027, T032, T034, T082, T083, T098 |
 | FR-008 | T028, T034, T036 |
 | FR-009 | T015, T016, T020, T036 |
-| FR-010 | T021, T023, T077 |
-| FR-011 | T027, T030, T033, T034 |
-| FR-012 | T027, T033, T034 |
-| FR-013 | T029, T034, T038, T081 |
+| FR-010 | T021, T023, T077, T103 |
+| FR-011 | T027, T030, T033, T034, T097, T100 |
+| FR-012 | T027, T033, T034, T097, T100 |
+| FR-013 | T029, T034, T038, T081, T099, T101, T102 |
 | FR-014 | T034, T038 |
 | FR-015 | T028, T037, T074, T084 |
-| FR-016 | T064, T079, T080, T086, T087, T088, T089 |
-| FR-017 | T034, T081 |
+| FR-016 | T064, T079, T080, T086, T087, T088, T089, T093, T094, T095, T096, T104 |
+| FR-017 | T034, T081, T099, T101 |
 | FR-018 | T008, T012, T069 |
-| FR-019 | T042, T043, T046, T047 |
-| FR-020 | T012, T024, T040, T051 |
+| FR-019 | T042, T043, T046, T047, T105 |
+| FR-020 | T012, T024, T040, T051, T104, T105 |
 | FR-021 | T014, T018, T019 |
 | FR-022 | T004, T010, T011, T018, T019 |
 | FR-023 | T006, T007, T029, T034 |
 | FR-024 | T002, T064, T079, T080 |
 | FR-025 | T059, T060, T077 |
 | FR-026 | T061, T062 |
-| FR-027 | T067, T072, T073 |
-| FR-028 | T001, T006, T007, T060 |
+| FR-027 | T067, T072, T073, T090, T092, T102 |
+| FR-028 | T001, T006, T007, T060, T090, T092 |
 | FR-029 | T007, T008, T060 |
 | FR-030 | T065, T066, T068, T069 |
 | FR-031 | T029, T034, T038 |
 | FR-032 | T072, T073 |
+
+## Added-task phase and traceability updates
+
+T090–T091 are Phase 1 tests; T092 implements them; T106 is the Phase 1 legal release gate. T093–T095 and T103–T104 are Phase 2 tests; T096 implements T093–T095, T021 implements T103, and T022 implements T104. T097–T099 are Phase 3a tests; T100–T101 implement them. T102 is a Phase 3b test implemented by T037, T038, and T073. T098 is implemented by T032/T034's enrollment constraints and activation behavior. T105 is a Phase 4 test implemented by T050. These tests must show intended red results before their linked implementations.
