@@ -47,7 +47,7 @@ Configuration stores operator-configurable settings and pilot defaults: `refund_
 | Column | Keys / constraints / index | RLS summary | States / transitions |
 |---|---|---|---|
 | `id uuid` | PK | Linked guardian/learner may read their permitted relationship projection; writes through authorized registration flow | Pending until guardian verifies the unique login alias; then active/revoked |
-| `guardian_user_id uuid`, `learner_user_id uuid` | FKs → auth users; unique pair; no self-link; CHECK/authorized trigger requires guardian age >= 18 from private DOB | No unrelated account access | Guardian must be >=18 to create/link an under-15 account, consent, or pay; age derived server-side from DOB |
+| `guardian_user_id uuid`, `learner_user_id uuid` | FKs → auth users; unique pair; no self-link; CHECK/authorized trigger requires guardian age >= 18 for an under-15 account link and validates age before guardian consent/payment | No unrelated account access | Guardian must be >=18 to create/link an under-15 account, consent, or pay for any learner; age derived server-side from DOB |
 | `relationship_type text`, `created_at timestamptz`, `revoked_at timestamptz?` | Relationship vocabulary requires review | Minimize exposure | Server timestamps |
 
 Under-15 account authentication, verification, and watermark identity follow the product decision in `spec.md` G2. DOB remains private and available only to server/RLS-protected operations.

@@ -45,7 +45,7 @@ This is a planning checklist, not an implementation script. Live payments remain
 ## Phase 3b: Refunds, payouts, MCQ practice
 
 - Verify 14-day refund requests with operator decisions, including denial for heavy use/repeated requests. No usage-based eligibility rule applies in Phase 3b; one may be considered after Phase 4 progress logging.
-- Verify Paymob refund and fee allocation, balanced integer-piaster ledger, and manual monthly payouts only for sales older than 14 days, with configurable 200 EGP minimum and schedule, teacher debit carry-forward against future earnings, two-person-approved write-off if no future earnings, no repayment request to teachers, one eligible refund decider, and two-person payout/write-off approval.
+- Verify Paymob refund and fee allocation, balanced integer-piaster ledger, and manual monthly payouts only for sales older than 14 days, with configurable 200 EGP minimum and schedule, teacher debit carry-forward against future earnings, post-payout exception debt equal to the full paid teacher share plus fee allocation (40,000 piasters in the example), two-person-approved write-off if no future earnings, no repayment request to teachers, one eligible refund decider, and two-person payout/write-off approval.
 - Verify separate MCQ course tables, owner-only authoring, active-enrollment access, server evaluation, and idempotent retries.
 - Draft course-specific privacy/content policy before live launch; this does not block development.
 
