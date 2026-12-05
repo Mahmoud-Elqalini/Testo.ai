@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
 import en from '@/locales/en.json'
 import ar from '@/locales/ar.json'
 import { I18nContext, type Language } from '@/lib/i18n/provider'
@@ -35,6 +35,8 @@ function PreferenceControlsHarness({
 }
 
 describe('PreferenceControls', () => {
+  afterEach(() => cleanup())
+
   it('switches the language and exposes the visible target language in its accessible name', async () => {
     render(<PreferenceControlsHarness />)
 
