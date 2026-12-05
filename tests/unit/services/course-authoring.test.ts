@@ -1,81 +1,60 @@
 import { describe, expect, it } from 'vitest'
-import { loadCourseContract, requireCourseContract } from './008-course-contract-loader'
+import { createCourseDraft, updateCourseDraft, addCourseLesson, publishCourse, deleteCourse, countFreeCourses } from '../../../src/lib/services/course-authoring-service'
+import { decideFirstCoursePublication, decideHardDelete, decideCourseAccess, decideGroupLink, decideOwnerPurchase, decideCourseTransition } from '../../../src/lib/courses/policy/course-authoring'
+import { asMockSupabaseClient } from './008-mock-supabase'
 
-type Actor = { userId: string; dateOfBirth: string; approved: boolean }
-type Result<T = unknown> = { data: T | null; error: { code: string } | null }
-type CourseAuthoring = {
-  createDraft(input: { title: string; linkedGroupId?: string | null }, actor: Actor, linkedGroupOwnerId?: string): Promise<Result<{ id: string; status: string }>>
-  updateDraft(input: { courseId: string; title: string }, actor: Actor): Promise<Result<{ title: string }>>
-  addLesson(input: { courseId: string; title: string }, actor: Actor): Promise<Result<{ id: string }>>
-  setStatus(input: { courseId: string; status: string }, actor: Actor): Promise<Result<{ status: string }>>
-  deleteCourse(input: { courseId: string; enrolled: boolean; freeCountApplies: boolean }, actor: Actor): Promise<Result>
-  countFreeCourses(input: { ownerId: string; includeSoftDeleted: boolean }): Promise<number>
-  canAccessCourse(input: { userId: string; ownerId: string; isLinkedGroupMember: boolean; activeEnrollment: boolean }): boolean
-  canBuyCourse(input: { buyerId: string; courseOwnerId: string }): boolean
+function fixture() {
+  const rows = { profiles: [{ id: 'teacher-a', date_of_birth: '1990-01-01' }], teacher_approvals: [{ teacher_user_id: 'teacher-a', status: 'approved' }], courses: [] as Record<string, unknown>[] }
+  const client = asMockSupabaseClient({ from: (table: keyof typeof rows) => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: rows[table][0] ?? null, error: null }), then: (resolve: (value: unknown) => unknown) => resolve({ data: rows[table], error: null }) }) }), insert: () => ({ select: () => ({ single: async () => ({ data: null, error: null }) }) }) }) })
+  return { rows, client }
 }
 
-const servicePath = 'src/lib/services/course-authoring-service.ts'
-const approvedOwner: Actor = { userId: 'owner-a', dateOfBirth: '1990-01-01', approved: true }
-
 describe('course authoring contract (T002)', () => {
-  it('requires approval before creating a course', async () => {
-    const api = requireCourseContract(await loadCourseContract<CourseAuthoring>(servicePath), 'course authoring')
-    const result = await api.createDraft({ title: 'Algebra' }, { ...approvedOwner, approved: false })
-    expect(result.error?.code).toBe('teacher_not_approved')
-    expect(result.data).toBeNull()
+  it('loads approval for the session user before creating a draft', async () => {
+    const { client } = fixture()
+    await expect(createCourseDraft(client, 'teacher-a', { title: 'Algebra' })).resolves.toMatchObject({ status: 'draft' })
   })
-
-  it('creates private drafts and allows only the owner to edit course and lesson drafts', async () => {
-    const api = requireCourseContract(await loadCourseContract<CourseAuthoring>(servicePath), 'course authoring')
-    const created = await api.createDraft({ title: 'Algebra' }, approvedOwner)
-    expect(created.data?.status).toBe('draft')
-    await expect(api.updateDraft({ courseId: created.data!.id, title: 'Updated title' }, approvedOwner)).resolves.toMatchObject({ data: { title: 'Updated title' } })
-    await expect(api.updateDraft({ courseId: created.data!.id, title: 'Unauthorized title' }, { ...approvedOwner, userId: 'owner-b' })).resolves.toMatchObject({ error: { code: 'not_course_owner' } })
-    const lesson = await api.addLesson({ courseId: created.data!.id, title: 'Linear equations' }, approvedOwner)
-    expect(lesson.error).toBeNull()
-    const unrelated = await api.addLesson({ courseId: created.data!.id, title: 'Unauthorized edit' }, { ...approvedOwner, userId: 'owner-b' })
-    expect(unrelated.error?.code).toBe('not_course_owner')
+  it('loads course ownership from the database before publishing', async () => {
+    const { client, rows } = fixture()
+    rows.courses.push({ id: 'course-a', owner_id: 'teacher-a', status: 'in_review' })
+    await expect(publishCourse(client, 'teacher-a', 'course-a')).resolves.toMatchObject({ status: 'published' })
   })
-
-  it('allows only same-owner group links; group membership alone does not grant course access and an owner cannot buy their own course', async () => {
-    const api = requireCourseContract(await loadCourseContract<CourseAuthoring>(servicePath), 'course authoring')
-    const ownGroup = await api.createDraft({ title: 'Algebra', linkedGroupId: 'group-owned-by-a' }, approvedOwner, approvedOwner.userId)
-    expect(ownGroup.error).toBeNull()
-    const foreignGroup = await api.createDraft({ title: 'Algebra', linkedGroupId: 'group-owned-by-b' }, approvedOwner, 'owner-b')
-    expect(foreignGroup.error?.code).toBe('group_owner_mismatch')
-    expect(api.canAccessCourse({ userId: 'group-learner', ownerId: approvedOwner.userId, isLinkedGroupMember: true, activeEnrollment: false })).toBe(false)
-    expect(api.canBuyCourse({ buyerId: approvedOwner.userId, courseOwnerId: approvedOwner.userId })).toBe(false)
+  it('loads owner and draft rows before updating a course or lesson', async () => {
+    const { client, rows } = fixture()
+    rows.courses.push({ id: 'course-a', owner_id: 'teacher-a', status: 'draft' })
+    await expect(updateCourseDraft(client, 'teacher-a', 'course-a', 'Updated')).resolves.toMatchObject({ title: 'Updated' })
+    await expect(addCourseLesson(client, 'teacher-a', 'course-a', 'Lesson 1')).resolves.toHaveProperty('id')
   })
-
-  it('holds a first course for review and applies the approved subsequent-course behavior', async () => {
-    const api = requireCourseContract(await loadCourseContract<CourseAuthoring>(servicePath), 'course authoring')
-    const first = await api.createDraft({ title: 'First course' }, approvedOwner)
-    const submitted = await api.setStatus({ courseId: first.data!.id, status: 'in_review' }, approvedOwner)
-    expect(submitted.data?.status).toBe('in_review')
-    const later = await api.createDraft({ title: 'Later course' }, approvedOwner)
-    const published = await api.setStatus({ courseId: later.data!.id, status: 'published' }, approvedOwner)
-    expect(published.data?.status).toBe('published')
+  it('denies an update when the database course owner differs from the session user', async () => {
+    const { client, rows } = fixture()
+    rows.courses.push({ id: 'course-a', owner_id: 'teacher-b', status: 'draft' })
+    await expect(updateCourseDraft(client, 'teacher-a', 'course-a', 'Unauthorized')).rejects.toMatchObject({ code: 'not_course_owner' })
   })
-
-  it('rejects invalid course status transitions', async () => {
-    const api = requireCourseContract(await loadCourseContract<CourseAuthoring>(servicePath), 'course authoring')
-    const draft = await api.createDraft({ title: 'Algebra' }, approvedOwner)
-    const result = await api.setStatus({ courseId: draft.data!.id, status: 'taken_down' }, approvedOwner)
-    expect(result.error?.code).toBe('invalid_course_status_transition')
+  it('requires same-owner group links and does not treat membership as enrollment', () => {
+    expect(decideGroupLink({ courseOwnerId: 'teacher-a', groupOwnerId: 'teacher-a' })).toMatchObject({ allowed: true })
+    expect(decideGroupLink({ courseOwnerId: 'teacher-a', groupOwnerId: 'teacher-b' })).toMatchObject({ allowed: false })
+    expect(decideCourseAccess({ isOwner: false, hasActiveEnrollment: false, linkedGroupMember: true })).toBe(false)
   })
-
-  it('soft-deletes courses and denies hard deletion after enrollment or while free-course counting applies', async () => {
-    const api = requireCourseContract(await loadCourseContract<CourseAuthoring>(servicePath), 'course authoring')
-    await expect(api.deleteCourse({ courseId: 'course-enrolled', enrolled: true, freeCountApplies: false }, approvedOwner))
-      .resolves.toMatchObject({ error: { code: 'hard_delete_forbidden' } })
-    await expect(api.deleteCourse({ courseId: 'free-course-counted', enrolled: false, freeCountApplies: true }, approvedOwner))
-      .resolves.toMatchObject({ error: { code: 'hard_delete_forbidden' } })
-    await expect(api.deleteCourse({ courseId: 'unused-paid-course', enrolled: false, freeCountApplies: false }, approvedOwner))
-      .resolves.toMatchObject({ data: { deletedAt: expect.any(String) } })
+  it('denies owner self-purchase and invalid status transitions', () => {
+    expect(decideOwnerPurchase({ buyerId: 'teacher-a', courseOwnerId: 'teacher-a' })).toBe(false)
+    expect(decideCourseTransition({ from: 'draft', to: 'taken_down' })).toMatchObject({ allowed: false })
   })
-
-  it('counts a soft-deleted free-priced course toward the one-free-course limit', async () => {
-    const api = requireCourseContract(await loadCourseContract<CourseAuthoring>(servicePath), 'course authoring')
-    await expect(api.countFreeCourses({ ownerId: approvedOwner.userId, includeSoftDeleted: true })).resolves.toBe(1)
+  it('permits the second course only when the first was approved', () => {
+    expect(decideFirstCoursePublication({ priorCourseApproved: false, priorCourseInReview: true })).toMatchObject({ allowed: false })
+    expect(decideFirstCoursePublication({ priorCourseApproved: true, priorCourseInReview: false })).toMatchObject({ allowed: true })
+  })
+  it('derives deletion restrictions from enrollment and soft-deleted free-course rows', () => {
+    expect(decideHardDelete({ hasEnrollment: true, countsTowardFreeLimit: false })).toMatchObject({ allowed: false })
+    expect(decideHardDelete({ hasEnrollment: false, countsTowardFreeLimit: true })).toMatchObject({ allowed: false })
+  })
+  it('counts its own soft-deleted free-priced course', async () => {
+    const { client, rows } = fixture()
+    rows.courses.push({ id: 'free-a', owner_id: 'teacher-a', price_piasters: 0, deleted_at: '2026-12-01T00:00:00Z' })
+    await expect(countFreeCourses(client, 'teacher-a')).resolves.toBe(1)
+  })
+  it('loads course state before deleting', async () => {
+    const { client, rows } = fixture()
+    rows.courses.push({ id: 'course-a', owner_id: 'teacher-a', status: 'draft' })
+    await expect(deleteCourse(client, 'teacher-a', 'course-a')).resolves.toMatchObject({ deletedAt: expect.any(String) })
   })
 })

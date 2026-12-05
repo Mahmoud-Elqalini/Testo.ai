@@ -32,6 +32,12 @@ DO $$ DECLARE n integer; BEGIN
   RAISE NOTICE 'CASE_RESULT|T001.unrelated.course_deny|%|unrelated account cannot read another owner draft', CASE WHEN n = 0 THEN 'PASS' ELSE 'FAIL' END;
 END $$;
 DO $$ DECLARE n integer; BEGIN
+  PERFORM set_config('request.jwt.claim.sub', '08000000-0000-4000-8000-000000000002', true);
+  SELECT count(*) INTO n FROM test_008_phase1.courses WHERE owner_id = '08000000-0000-4000-8000-000000000003';
+  RAISE NOTICE 'CASE_RESULT|T001.operator.other_owner_draft_deny|%|operator capability does not grant ownership of another draft', CASE WHEN n = 0 THEN 'PASS' ELSE 'FAIL' END;
+  PERFORM set_config('request.jwt.claim.sub', '08000000-0000-4000-8000-000000000001', true);
+END $$;
+DO $$ DECLARE n integer; BEGIN
   SELECT count(*) INTO n FROM test_008_phase1.operator_capabilities;
   RAISE NOTICE 'CASE_RESULT|T001.authenticated.operator_capability_private|%|ordinary account cannot read operator capability', CASE WHEN n = 0 THEN 'PASS' ELSE 'FAIL' END;
 END $$;
@@ -68,6 +74,31 @@ DO $$ BEGIN
     RAISE NOTICE 'CASE_RESULT|T001.authenticated.audit_write_deny|FAIL|client wrote audit record';
   EXCEPTION WHEN insufficient_privilege THEN
     RAISE NOTICE 'CASE_RESULT|T001.authenticated.audit_write_deny|PASS|RLS denied client audit write';
+  END;
+END $$;
+RESET ROLE;
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '08000000-0000-4000-8000-000000000002', true);
+DO $$ DECLARE n integer; BEGIN
+  SELECT count(*) INTO n FROM test_008_phase1.teacher_approvals WHERE teacher_user_id = '08000000-0000-4000-8000-000000000003';
+  RAISE NOTICE 'CASE_RESULT|T001.operator.other_applicant_read_allow|%|operator can read another applicant approval', CASE WHEN n = 1 THEN 'PASS' ELSE 'FAIL' END;
+END $$;
+DO $$ DECLARE affected integer; BEGIN
+  BEGIN
+    UPDATE test_008_phase1.teacher_approvals SET status = 'approved', reviewed_by = '08000000-0000-4000-8000-000000000002' WHERE teacher_user_id = '08000000-0000-4000-8000-000000000002';
+    GET DIAGNOSTICS affected = ROW_COUNT;
+    RAISE NOTICE 'CASE_RESULT|T001.operator.self_approval_deny|%|operator cannot approve own application', CASE WHEN affected = 0 THEN 'PASS' ELSE 'FAIL' END;
+  EXCEPTION WHEN insufficient_privilege THEN
+    RAISE NOTICE 'CASE_RESULT|T001.operator.self_approval_deny|PASS|RLS denied operator self-approval';
+  END;
+END $$;
+DO $$ BEGIN
+  BEGIN
+    INSERT INTO test_008_phase1.courses (id, owner_id, title, status) VALUES ('08000000-0000-4000-8000-000000000099', '08000000-0000-4000-8000-000000000001', 'Unapproved course', 'draft');
+    RAISE NOTICE 'CASE_RESULT|T001.unapproved.course_insert_deny|FAIL|unapproved account inserted course';
+  EXCEPTION WHEN insufficient_privilege THEN
+    RAISE NOTICE 'CASE_RESULT|T001.unapproved.course_insert_deny|PASS|RLS denied course insert';
   END;
 END $$;
 RESET ROLE;

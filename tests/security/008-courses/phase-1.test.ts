@@ -33,7 +33,7 @@ async function main() {
     status: match[2],
     detail: match[3],
   }))
-  if (cases.length !== 12) throw new Error(`Expected 12 parsed RLS cases, received ${cases.length}.\n${output}`)
+  if (cases.length !== 16) throw new Error(`Expected 16 parsed RLS cases, received ${cases.length}.\n${output}`)
 
   const failed = cases.filter((item) => item.status === 'FAIL')
   console.log(JSON.stringify({

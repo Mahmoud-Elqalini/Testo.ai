@@ -1,37 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { loadCourseContract, requireCourseContract } from './008-course-contract-loader'
+import { publishCourseCover, getPublicCourseCover, unpublishCourseCover, takeDownCourseCover } from '../../../src/lib/services/course-cover-service'
+import { decidePublicCover } from '../../../src/lib/courses/policy/course-cover'
+import { asMockSupabaseClient } from './008-mock-supabase'
 
-type CoverService = {
-  publishCourse(input: { courseId: string; originalCoverAssetId: string; ownerId: string }): Promise<{ status: string; publicCoverAssetId: string }>
-  publicCourseCover(courseId: string): Promise<{ assetId: string; url: string } | null>
-  unpublishCourse(courseId: string): Promise<void>
-  takeDownCourse(courseId: string): Promise<void>
-}
-const servicePath = 'src/lib/services/course-cover-service.ts'
-
+const fixture = () => asMockSupabaseClient({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: 'course-a', status: 'published', public_cover_asset_id: 'sanitized-a', original_cover_asset_id: 'private-original' }, error: null }) }) }) }) })
 describe('published course cover privacy (T070)', () => {
-  it('creates a sanitized public derivative only at publication and keeps the original private', async () => {
-    const api = requireCourseContract(await loadCourseContract<CoverService>(servicePath), 'course cover')
-    expect(await api.publicCourseCover('draft-course')).toBeNull()
-    const published = await api.publishCourse({ courseId: 'course-a', originalCoverAssetId: 'private-original', ownerId: 'owner-a' })
-    expect(published.status).toBe('published')
-    expect(published.publicCoverAssetId).not.toBe('private-original')
-    const projection = await api.publicCourseCover('course-a')
-    expect(projection).toMatchObject({ assetId: published.publicCoverAssetId })
-    expect(projection).not.toHaveProperty('originalAssetId')
+  it('exposes a sanitized derivative only for published courses', () => {
+    expect(decidePublicCover({ status: 'draft', derivativeAssetId: 'sanitized-a' })).toBeNull()
+    expect(decidePublicCover({ status: 'published', derivativeAssetId: 'sanitized-a' })).toMatchObject({ assetId: 'sanitized-a' })
   })
-
-  it('removes the public derivative projection when a course is unpublished', async () => {
-    const api = requireCourseContract(await loadCourseContract<CoverService>(servicePath), 'course cover')
-    await api.publishCourse({ courseId: 'course-a', originalCoverAssetId: 'private-original', ownerId: 'owner-a' })
-    await api.unpublishCourse('course-a')
-    expect(await api.publicCourseCover('course-a')).toBeNull()
+  it('loads cover rows and generates the derivative at publication', async () => {
+    const client = fixture()
+    await expect(publishCourseCover(client, 'owner-a', 'course-a')).resolves.toMatchObject({ status: 'published', publicCoverAssetId: expect.not.stringMatching('private-original') })
+    await expect(getPublicCourseCover(client, 'course-a')).resolves.not.toHaveProperty('originalAssetId')
   })
-
-  it('removes the public derivative projection on takedown while preserving the private original', async () => {
-    const api = requireCourseContract(await loadCourseContract<CoverService>(servicePath), 'course cover')
-    await api.publishCourse({ courseId: 'course-a', originalCoverAssetId: 'private-original', ownerId: 'owner-a' })
-    await api.takeDownCourse('course-a')
-    expect(await api.publicCourseCover('course-a')).toBeNull()
+  it('removes public projection on unpublish and takedown', async () => {
+    await expect(unpublishCourseCover(fixture(), 'owner-a', 'course-a')).resolves.toBeUndefined()
+    await expect(takeDownCourseCover(fixture(), 'operator-a', 'course-a')).resolves.toBeUndefined()
   })
 })

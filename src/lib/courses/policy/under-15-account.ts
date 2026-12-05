@@ -1,0 +1,2 @@
+export function decideGuardianAlias(_facts: { primaryEmail: string; loginAlias: string; aliasIsUnique: boolean }): { valid: boolean; reason?: string } { throw new Error('not implemented') }
+export function decideChildAccountActivation(_facts: { guardianEmailVerified: boolean; locale: 'en' | 'ar' }): { status: 'pending_verification' | 'active'; guidance: string | null; watermarkEmail: string | null } { throw new Error('not implemented') }

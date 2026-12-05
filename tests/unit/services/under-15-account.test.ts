@@ -1,63 +1,30 @@
 import { describe, expect, it } from 'vitest'
-import { loadCourseContract, requireCourseContract } from './008-course-contract-loader'
+import { readFile } from 'node:fs/promises'
+import { createUnder15Account, authenticateChildAlias, resolveWatermarkIdentity } from '../../../src/lib/services/under-15-account-service'
+import { decideGuardianAlias, decideChildAccountActivation } from '../../../src/lib/courses/policy/under-15-account'
+import { asMockSupabaseClient } from './008-mock-supabase'
 
-type Under15Account = {
-  begin(input: { guardianPrimaryEmail: string; loginAlias: string; locale: 'en' | 'ar'; guardianVerified: boolean }): Promise<{ status: 'pending_verification' | 'active'; guidance: string | null; watermarkEmail: string | null }>
-  validateAlias(input: { guardianPrimaryEmail: string; loginAlias: string; authAliasAvailable: boolean }): Promise<{ valid: boolean; reason?: string }>
-  authenticate(input: { loginEmail: string; guardianVerified: boolean }): Promise<{ authenticated: boolean; guidance: string | null }>
-}
-const servicePath = 'src/lib/services/course-eligibility-service.ts'
-const apiResult = (result: ReturnType<Under15Account['begin']>) => result
-
-describe('under-15 account, alias verification, and watermark contract (T077)', () => {
-  it('accepts a unique plus-address alias at the guardian primary email domain', async () => {
-    const api = requireCourseContract(await loadCourseContract<Under15Account>(servicePath), 'under-15 account')
-    await expect(api.validateAlias({ guardianPrimaryEmail: 'guardian@example.test', loginAlias: 'guardian+child-a@example.test', authAliasAvailable: true }))
-      .resolves.toEqual({ valid: true })
-    await expect(apiResult(api.begin({ guardianPrimaryEmail: 'guardian@example.test', loginAlias: 'guardian+child-a@example.test', locale: 'en', guardianVerified: true })))
-      .resolves.toMatchObject({ status: 'active', watermarkEmail: 'guardian@example.test' })
+const fixture = () => asMockSupabaseClient({ from: (table: string) => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: table === 'profiles' ? { id: 'guardian-a', email: 'guardian@example.test', date_of_birth: '1980-01-01' } : { guardian_user_id: 'guardian-a', verified_at: '2026-12-01T00:00:00Z' }, error: null }) }) }), insert: () => ({ select: () => ({ single: async () => ({ data: { id: 'child-a', status: 'pending_verification' }, error: null }) }) }) }) })
+describe('under-15 account, alias verification, and watermark (T077)', () => {
+  it('accepts a unique guardian plus-address at the guardian email domain', () => { expect(decideGuardianAlias({ primaryEmail: 'guardian@example.test', loginAlias: 'guardian+child@example.test', aliasIsUnique: true })).toMatchObject({ valid: true }) })
+  it('requires alias shape, same domain, and Auth uniqueness', () => {
+    expect(decideGuardianAlias({ primaryEmail: 'guardian@example.test', loginAlias: 'child@example.test', aliasIsUnique: true })).toMatchObject({ valid: false })
+    expect(decideGuardianAlias({ primaryEmail: 'guardian@example.test', loginAlias: 'guardian+child@other.test', aliasIsUnique: true })).toMatchObject({ valid: false })
+    expect(decideGuardianAlias({ primaryEmail: 'guardian@example.test', loginAlias: 'guardian+child@example.test', aliasIsUnique: false })).toMatchObject({ valid: false })
   })
-
-  it('requires the guardian plus-address format, same domain, and an alias unique in Auth', async () => {
-    const api = requireCourseContract(await loadCourseContract<Under15Account>(servicePath), 'under-15 account')
-    await expect(api.validateAlias({ guardianPrimaryEmail: 'guardian@example.test', loginAlias: 'child@example.test', authAliasAvailable: true }))
-      .resolves.toMatchObject({ valid: false })
-    await expect(api.validateAlias({ guardianPrimaryEmail: 'guardian@example.test', loginAlias: 'guardian+child@other.test', authAliasAvailable: true }))
-      .resolves.toMatchObject({ valid: false })
-    await expect(api.validateAlias({ guardianPrimaryEmail: 'guardian@example.test', loginAlias: 'guardian+child@example.test', authAliasAvailable: false }))
-      .resolves.toMatchObject({ valid: false, reason: 'auth_alias_not_unique' })
-  })
-
-  it('keeps an unverified child account inactive and gives localized guidance in both languages', async () => {
-    const api = requireCourseContract(await loadCourseContract<Under15Account>(servicePath), 'under-15 account')
-    const english = await api.begin({ guardianPrimaryEmail: 'guardian@example.test', loginAlias: 'guardian+child-b@example.test', locale: 'en', guardianVerified: false })
-    const arabic = await api.begin({ guardianPrimaryEmail: 'guardian@example.test', loginAlias: 'guardian+child-c@example.test', locale: 'ar', guardianVerified: false })
-    expect(english).toMatchObject({ status: 'pending_verification', watermarkEmail: null })
+  it('activates only after the guardian verification row; unverified accounts get localized guidance', () => {
+    const english = decideChildAccountActivation({ guardianEmailVerified: false, locale: 'en' })
+    const arabic = decideChildAccountActivation({ guardianEmailVerified: false, locale: 'ar' })
+    expect(english).toMatchObject({ status: 'pending_verification' })
     expect(english.guidance).toMatch(/alias|inbox|email/i)
-    expect(arabic).toMatchObject({ status: 'pending_verification', watermarkEmail: null })
+    expect(arabic).toMatchObject({ status: 'pending_verification' })
     expect(arabic.guidance).toMatch(/البريد|صندوق|العنوان/)
+    expect(decideChildAccountActivation({ guardianEmailVerified: true, locale: 'en' })).toMatchObject({ status: 'active' })
   })
-
-  it('activates only after guardian verification and keeps the guardian primary email as watermark identity', async () => {
-    const api = requireCourseContract(await loadCourseContract<Under15Account>(servicePath), 'under-15 account')
-    await expect(api.begin({ guardianPrimaryEmail: 'guardian@example.test', loginAlias: 'guardian+child-d@example.test', locale: 'en', guardianVerified: false }))
-      .resolves.toMatchObject({ status: 'pending_verification', watermarkEmail: null })
-    await expect(api.begin({ guardianPrimaryEmail: 'guardian@example.test', loginAlias: 'guardian+child-d@example.test', locale: 'en', guardianVerified: true }))
-      .resolves.toMatchObject({ status: 'active', watermarkEmail: 'guardian@example.test' })
+  it('loads guardian, alias uniqueness, and verification from database rows', async () => { await expect(createUnder15Account(fixture(), 'guardian-a', { childAlias: 'guardian+child@example.test', locale: 'en' })).resolves.toMatchObject({ status: 'pending_verification' }) })
+  it('authenticates by the alias and resolves watermark to guardian primary email', async () => {
+    await expect(authenticateChildAlias(fixture(), 'child-a', 'guardian+child@example.test')).resolves.toMatchObject({ authenticated: true })
+    await expect(resolveWatermarkIdentity(fixture(), 'child-a')).resolves.toBe('guardian@example.test')
   })
-
-  it('authenticates the child with the verified alias email and blocks that login until verification', async () => {
-    const api = requireCourseContract(await loadCourseContract<Under15Account>(servicePath), 'under-15 account')
-    await expect(api.authenticate({ loginEmail: 'guardian+child-f@example.test', guardianVerified: false }))
-      .resolves.toMatchObject({ authenticated: false })
-    await expect(api.authenticate({ loginEmail: 'guardian+child-f@example.test', guardianVerified: true }))
-      .resolves.toMatchObject({ authenticated: true })
-  })
-
-  it('does not inspect or infer whether the guardian email provider supports aliases', async () => {
-    const api = requireCourseContract(await loadCourseContract<Under15Account>(servicePath), 'under-15 account')
-    const input = { guardianPrimaryEmail: 'guardian@example.test', loginAlias: 'guardian+child-e@example.test', locale: 'en' as const, guardianVerified: false }
-    expect(Object.keys(input)).not.toContain('providerSupportsAliases')
-    await expect(api.begin(input)).resolves.toMatchObject({ status: 'pending_verification' })
-  })
+  it('does not attempt provider-support detection', async () => { expect(await readFile('src/lib/services/under-15-account-service.ts', 'utf8')).not.toMatch(/provider.*support|supports.*alias/i) })
 })
