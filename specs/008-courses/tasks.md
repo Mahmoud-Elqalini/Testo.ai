@@ -18,16 +18,18 @@ Tasks are grouped by delivery phase. Every logic/security implementation task na
 
 ### Tests first (run and observe failure before implementation)
 
-- [ ] T001 [P] Add SQL denial/allow matrix for new approval, operator-capability, course, lesson, asset, and audit tables in `supabase/tests/008-courses/phase-1-rls.sql`; cover anon, unapproved, unrelated account, owner, and non-operator operator attempts.
-- [ ] T002 [P] Add service contract tests for approval-required create, owner-only draft/lesson edit, same-owner group link, owner self-link invariants, first-course review state, subsequent-course behavior, constrained course status transitions, soft deletion, hard-delete denial after any enrollment/counting condition, and soft-deleted free-course counting in `tests/unit/services/course-authoring.test.ts`. Active-enrollment deletion is Phase 3a (T063).
-- [ ] T003 [P] Add unsafe Markdown payload tests for block/inline rendering, with links and images rejected, in `tests/unit/lib/course-markdown.test.ts`.
-- [ ] T059 [P] Add failing signup/authorization tests for private DOB and under-4 denial across all new registrations; under-15 account/login/verifier behavior per `spec.md` G2, including guardian age 18+ for account creation/linking, consent, and payment; learner-or-guardian consent/payer ages 15–17; guardian watermark identity; publisher age 18+ and approval; teacher terms version/timestamp; private operator capability; teacher application intake; and operator self-review denial.
-- [ ] T077 [P] Add tests-first coverage for the under-15 account/login/activation and watermark contract in `spec.md` G2, including unsupported-alias-provider handling and verification.
+- [x] T001 [P] Add SQL denial/allow matrix for new approval, operator-capability, course, lesson, asset, and audit tables in `supabase/tests/008-courses/phase-1-rls.sql`; cover anon, unapproved, unrelated account, owner, and non-operator operator attempts, including operator cross-applicant read, self-approval denial, unapproved course insert denial, and operator-without-ownership denial.
+- [x] T002 [P] Add service contract tests for approval-required create, owner-only draft/lesson edit, same-owner group link, owner self-link invariants, first-course review state, subsequent-course behavior, constrained course status transitions, soft deletion, hard-delete denial after any enrollment/counting condition, and soft-deleted free-course counting in `tests/unit/services/course-authoring.test.ts`. Active-enrollment deletion is Phase 3a (T063).
+- [x] T003 [P] Add unsafe Markdown payload tests for block/inline rendering, with links and images rejected, in `tests/unit/lib/course-markdown.test.ts`.
+- [x] T059 [P] Add failing signup/authorization tests for private DOB and under-4 denial across all new registrations; under-15 account/login/verifier behavior per `spec.md` G2, including guardian age 18+ for account creation/linking, consent, and payment; learner-or-guardian consent/payer ages 15–17; guardian watermark identity; publisher age 18+ and approval; teacher terms version/timestamp; private operator capability; teacher application intake; and operator self-review denial.
+- [x] T077 [P] Add tests-first coverage for the under-15 account/login/activation and watermark contract in `spec.md` G2, including unsupported-alias-provider handling and verification.
 - [ ] T090 [P] Add tests-first coverage that an independent backup operator can authenticate and act before pilot; teacher approval/first-course review and refund each use one eligible operator; payout/write-off require distinct maker and checker, neither the payee/affected teacher; and a second operator exists before first payout.
 - [ ] T091 [P] Add an Auth email-delivery integration check for confirmation-link delivery, SPF/DKIM/DMARC readiness, failure monitoring, and configured low signup rate limit; fail the live-signup gate if custom SMTP is absent or unverified.
 - [ ] T106 Track legal approval/versioning of final teacher terms as a live-launch gate (OQ32); the placeholder permits development and does not satisfy live onboarding.
 - [ ] T004 [P] Add R2 upload/read grant tests for owner allow, non-owner deny, presigned direct upload, 50 MB configurable default, and `download_allowed` enforcement in `tests/unit/services/course-material-storage.test.ts`. Verify CORS and Workers request-size limits in Phase 1. Do not query enrollment state in Phase 1.
-- [ ] T005 Create test tables with RLS enabled and no policies (or use fixtures), run allow tests including T059 and T077 and confirm authorization failures; record intended red evidence. A missing-relation failure is invalid. Do not begin Phase 1 implementation until red evidence is recorded.
+  - [x] RED tests added for owner/non-owner, presigned R2 upload, 50 MB limit, and `download_allowed`.
+  - [ ] Verify CORS and Workers request-size limits before completing T004.
+- [x] T005 Create test tables with RLS enabled and no policies (or use fixtures), run allow tests including T059 and T077 and confirm authorization failures; record intended red evidence. A missing-relation failure is invalid. Do not begin Phase 1 implementation until red evidence is recorded.
 
 ### Implementation after red evidence
 
@@ -41,7 +43,7 @@ Tasks are grouped by delivery phase. Every logic/security implementation task na
 - [ ] T011 Add matching integration coverage for retries, CORS/Workers size limits, concurrent reorder/update, missing R2 object, and failed/interrupted upload state.
 - [ ] T012 Review screen states and visual regression in English/LTR, Arabic/RTL, light/dark, desktop/mobile; verify Manjam design tokens, focus, keyboard, and no dead controls.
 - [ ] T013 Re-run phase-1 security tests and confirm unauthorized cases deny; inspect RLS, grants, and server-only secrets; record deploy evidence. Real learner signup remains gated on legal review of age/consent evidence.
-- [ ] T070 [P] Add failing publish tests proving a sanitized public cover derivative is generated, the original and draft remain private, and unpublish/takedown removes the derivative from public projection.
+- [x] T070 [P] Add failing publish tests proving a sanitized public cover derivative is generated, the original and draft remain private, and unpublish/takedown removes the derivative from public projection.
 - [ ] T071 Implement sanitized public cover derivative generation on publish and private-original/draft lifecycle after T070's intended failures are observed.
 
 ## Phase 2: Video upload and protected playback
