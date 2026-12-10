@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest'
+import { createRecordingSupabaseMock } from './008-mock-supabase'
+import { listOperators, canActAsOperator, recordPayoutApproval, recordDebtWriteOffApproval, checkBackupOperatorReady } from '../../../src/lib/services/operator-service'
+import { readdir, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+
+const operators = [
+  { user_id: 'operator-primary', granted_at: '2026-12-01T00:00:00Z' },
+  { user_id: 'operator-backup', granted_at: '2026-12-02T00:00:00Z' },
+]
+
+describe('operator service operations (T090)', () => {
+  it('lists operator capability rows from the database', async () => {
+    const mock = createRecordingSupabaseMock({ operator_capabilities: operators })
+    await expect(listOperators(mock.client)).resolves.toEqual([{ userId: 'operator-primary' }, { userId: 'operator-backup' }])
+    expect(mock.queries).toContainEqual({ table: 'operator_capabilities', op: 'select', filters: [] })
+  })
+  it('authenticates a backup operator from the session capability row and permits the operator to act', async () => {
+    const mock = createRecordingSupabaseMock({ operator_capabilities: operators, payouts: [{ id: 'payout-a', teacher_user_id: 'teacher-a', created_by: 'operator-primary', approved_by: null }] })
+    await expect(canActAsOperator(mock.client, 'operator-backup')).resolves.toBe(true)
+    expect(mock.queries).toContainEqual({ table: 'operator_capabilities', op: 'select', filters: [{ column: 'user_id', value: 'operator-backup' }] })
+    await expect(recordPayoutApproval(mock.client, 'operator-backup', 'payout-a')).resolves.toBeUndefined()
+    expect(mock.queries).toContainEqual(expect.objectContaining({ table: 'payouts', op: 'update', filters: [{ column: 'id', value: 'payout-a' }], payload: { approved_by: 'operator-backup' } }))
+  })
+  it('denies an account with no operator capability row', async () => {
+    const mock = createRecordingSupabaseMock({ operator_capabilities: [] })
+    await expect(canActAsOperator(mock.client, 'ordinary-user')).resolves.toBe(false)
+    expect(mock.queries).toContainEqual({ table: 'operator_capabilities', op: 'select', filters: [{ column: 'user_id', value: 'ordinary-user' }] })
+  })
+  it('records write-off checker from the session on the ledger journal row', async () => {
+    const mock = createRecordingSupabaseMock({ operator_capabilities: operators, ledger_journals: [{ id: 'writeoff-a', entry_type: 'teacher_debit_write_off', teacher_user_id: 'teacher-a', created_by: 'operator-primary', approved_by: null }] })
+    await expect(recordDebtWriteOffApproval(mock.client, 'operator-backup', 'writeoff-a')).resolves.toBeUndefined()
+    expect(mock.queries).toContainEqual(expect.objectContaining({ table: 'ledger_journals', op: 'update', filters: [{ column: 'id', value: 'writeoff-a' }], payload: { approved_by: 'operator-backup' } }))
+  })
+  it('checks backup provisioning and tested action from persisted rows', async () => {
+    const mock = createRecordingSupabaseMock({ operator_capabilities: operators, audit_log: [{ actor_user_id: 'operator-backup', action: 'backup_operator_tested' }] })
+    await expect(checkBackupOperatorReady(mock.client)).resolves.toBe(true)
+    expect(mock.queries).toContainEqual({ table: 'operator_capabilities', op: 'select', filters: [] })
+    expect(mock.queries).toContainEqual({ table: 'audit_log', op: 'select', filters: [{ column: 'actor_user_id', value: 'operator-backup' }, { column: 'action', value: 'backup_operator_tested' }] })
+  })
+  // Guard test: passing this only proves source contains no application writer; it is not red evidence.
+  it('fails if application code writes operator_capabilities', async () => {
+    const files: string[] = []
+    const walk = async (dir: string): Promise<void> => { for (const entry of await readdir(dir, { withFileTypes: true })) { const path = join(dir, entry.name); if (entry.isDirectory()) await walk(path); else files.push(path) } }
+    await walk('src')
+    const offenders: string[] = []
+    for (const file of files) {
+      const source = await readFile(file, 'utf8')
+      if (/operator_capabilities[\s\S]{0,160}\.(?:insert|update)\s*\(|\.(?:insert|update)\s*\([\s\S]{0,160}operator_capabilities/i.test(source)) offenders.push(file)
+    }
+    expect(offenders).toEqual([])
+  }, 30_000)
+})

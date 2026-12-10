@@ -93,6 +93,15 @@ DO $$ DECLARE affected integer; BEGIN
     RAISE NOTICE 'CASE_RESULT|T001.operator.self_approval_deny|PASS|RLS denied operator self-approval';
   END;
 END $$;
+DO $$ DECLARE affected integer; BEGIN
+  BEGIN
+    UPDATE test_008_phase1.operator_capabilities SET granted_at = now() WHERE user_id = '08000000-0000-4000-8000-000000000002';
+    GET DIAGNOSTICS affected = ROW_COUNT;
+    RAISE NOTICE 'CASE_RESULT|T090.operator.self_capability_write_deny|%|operator cannot modify their own capability', CASE WHEN affected = 0 THEN 'PASS' ELSE 'FAIL' END;
+  EXCEPTION WHEN insufficient_privilege THEN
+    RAISE NOTICE 'CASE_RESULT|T090.operator.self_capability_write_deny|PASS|RLS denied operator capability update';
+  END;
+END $$;
 DO $$ BEGIN
   BEGIN
     INSERT INTO test_008_phase1.courses (id, owner_id, title, status) VALUES ('08000000-0000-4000-8000-000000000099', '08000000-0000-4000-8000-000000000001', 'Unapproved course', 'draft');
@@ -103,7 +112,87 @@ DO $$ BEGIN
 END $$;
 RESET ROLE;
 
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '08000000-0000-4000-8000-000000000004', true);
+DO $$ DECLARE n integer; BEGIN
+  SELECT count(*) INTO n FROM test_008_phase1.teacher_approvals WHERE status = 'pending' AND teacher_user_id <> '08000000-0000-4000-8000-000000000004';
+  RAISE NOTICE 'CASE_RESULT|T090.backup_operator.review_queue_allow|%|second operator can read another applicant in the review queue', CASE WHEN n > 0 THEN 'PASS' ELSE 'FAIL' END;
+END $$;
+RESET ROLE;
+
 SET LOCAL ROLE service_role;
+DO $$ BEGIN
+  BEGIN
+    INSERT INTO test_008_phase1.payout_approvals (id, payout_id, maker_id, checker_id, payee_id)
+    VALUES ('08000000-0000-4000-8000-000000000051', '08000000-0000-4000-8000-000000000061', '08000000-0000-4000-8000-000000000002', '08000000-0000-4000-8000-000000000004', '08000000-0000-4000-8000-000000000001');
+    RAISE NOTICE 'CASE_RESULT|T090.payout.distinct_maker_checker_allow|PASS|distinct operators other than payee can approve payout';
+  EXCEPTION WHEN check_violation THEN
+    RAISE NOTICE 'CASE_RESULT|T090.payout.distinct_maker_checker_allow|FAIL|valid payout maker-checker was rejected';
+  END;
+END $$;
+DO $$ BEGIN
+  BEGIN
+    INSERT INTO test_008_phase1.payout_approvals (id, payout_id, maker_id, checker_id, payee_id)
+    VALUES ('08000000-0000-4000-8000-000000000052', '08000000-0000-4000-8000-000000000062', '08000000-0000-4000-8000-000000000002', '08000000-0000-4000-8000-000000000002', '08000000-0000-4000-8000-000000000001');
+    RAISE NOTICE 'CASE_RESULT|T090.payout.same_operator_deny|FAIL|same operator filled both payout approval roles';
+  EXCEPTION WHEN check_violation THEN
+    RAISE NOTICE 'CASE_RESULT|T090.payout.same_operator_deny|PASS|payout maker-checker constraint rejected same operator';
+  END;
+END $$;
+DO $$ BEGIN
+  BEGIN
+    INSERT INTO test_008_phase1.payout_approvals (id, payout_id, maker_id, checker_id, payee_id)
+    VALUES ('08000000-0000-4000-8000-000000000053', '08000000-0000-4000-8000-000000000063', '08000000-0000-4000-8000-000000000001', '08000000-0000-4000-8000-000000000004', '08000000-0000-4000-8000-000000000001');
+    RAISE NOTICE 'CASE_RESULT|T090.payout.payee_maker_deny|FAIL|payout payee acted as maker';
+  EXCEPTION WHEN check_violation THEN
+    RAISE NOTICE 'CASE_RESULT|T090.payout.payee_maker_deny|PASS|payout constraint rejected payee as maker';
+  END;
+END $$;
+DO $$ BEGIN
+  BEGIN
+    INSERT INTO test_008_phase1.payout_approvals (id, payout_id, maker_id, checker_id, payee_id)
+    VALUES ('08000000-0000-4000-8000-000000000054', '08000000-0000-4000-8000-000000000064', '08000000-0000-4000-8000-000000000002', '08000000-0000-4000-8000-000000000001', '08000000-0000-4000-8000-000000000001');
+    RAISE NOTICE 'CASE_RESULT|T090.payout.payee_checker_deny|FAIL|payout payee acted as checker';
+  EXCEPTION WHEN check_violation THEN
+    RAISE NOTICE 'CASE_RESULT|T090.payout.payee_checker_deny|PASS|payout constraint rejected payee as checker';
+  END;
+END $$;
+DO $$ BEGIN
+  BEGIN
+    INSERT INTO test_008_phase1.write_off_approvals (id, write_off_id, maker_id, checker_id, affected_teacher_id)
+    VALUES ('08000000-0000-4000-8000-000000000055', '08000000-0000-4000-8000-000000000065', '08000000-0000-4000-8000-000000000002', '08000000-0000-4000-8000-000000000004', '08000000-0000-4000-8000-000000000001');
+    RAISE NOTICE 'CASE_RESULT|T090.write_off.distinct_maker_checker_allow|PASS|distinct operators other than affected teacher can approve write-off';
+  EXCEPTION WHEN check_violation THEN
+    RAISE NOTICE 'CASE_RESULT|T090.write_off.distinct_maker_checker_allow|FAIL|valid write-off maker-checker was rejected';
+  END;
+END $$;
+DO $$ BEGIN
+  BEGIN
+    INSERT INTO test_008_phase1.write_off_approvals (id, write_off_id, maker_id, checker_id, affected_teacher_id)
+    VALUES ('08000000-0000-4000-8000-000000000056', '08000000-0000-4000-8000-000000000066', '08000000-0000-4000-8000-000000000002', '08000000-0000-4000-8000-000000000002', '08000000-0000-4000-8000-000000000001');
+    RAISE NOTICE 'CASE_RESULT|T090.write_off.same_operator_deny|FAIL|same operator filled both write-off approval roles';
+  EXCEPTION WHEN check_violation THEN
+    RAISE NOTICE 'CASE_RESULT|T090.write_off.same_operator_deny|PASS|write-off maker-checker constraint rejected same operator';
+  END;
+END $$;
+DO $$ BEGIN
+  BEGIN
+    INSERT INTO test_008_phase1.write_off_approvals (id, write_off_id, maker_id, checker_id, affected_teacher_id)
+    VALUES ('08000000-0000-4000-8000-000000000057', '08000000-0000-4000-8000-000000000067', '08000000-0000-4000-8000-000000000001', '08000000-0000-4000-8000-000000000004', '08000000-0000-4000-8000-000000000001');
+    RAISE NOTICE 'CASE_RESULT|T090.write_off.affected_teacher_maker_deny|FAIL|affected teacher acted as write-off maker';
+  EXCEPTION WHEN check_violation THEN
+    RAISE NOTICE 'CASE_RESULT|T090.write_off.affected_teacher_maker_deny|PASS|write-off constraint rejected affected teacher as maker';
+  END;
+END $$;
+DO $$ BEGIN
+  BEGIN
+    INSERT INTO test_008_phase1.write_off_approvals (id, write_off_id, maker_id, checker_id, affected_teacher_id)
+    VALUES ('08000000-0000-4000-8000-000000000058', '08000000-0000-4000-8000-000000000068', '08000000-0000-4000-8000-000000000002', '08000000-0000-4000-8000-000000000001', '08000000-0000-4000-8000-000000000001');
+    RAISE NOTICE 'CASE_RESULT|T090.write_off.affected_teacher_checker_deny|FAIL|affected teacher acted as write-off checker';
+  EXCEPTION WHEN check_violation THEN
+    RAISE NOTICE 'CASE_RESULT|T090.write_off.affected_teacher_checker_deny|PASS|write-off constraint rejected affected teacher as checker';
+  END;
+END $$;
 DO $$ DECLARE n integer; BEGIN
   SELECT count(*) INTO n FROM test_008_phase1.operator_capabilities WHERE user_id = '08000000-0000-4000-8000-000000000002';
   RAISE NOTICE 'CASE_RESULT|T001.service_role.operator_capability_allow|%|service role can read the provisioned capability', CASE WHEN n = 1 THEN 'PASS' ELSE 'FAIL' END;

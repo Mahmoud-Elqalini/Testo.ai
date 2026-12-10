@@ -38,6 +38,22 @@ CREATE TABLE test_008_phase1.audit_log (
   action text NOT NULL,
   target_type text NOT NULL
 );
+CREATE TABLE test_008_phase1.payout_approvals (
+  id uuid PRIMARY KEY,
+  payout_id uuid NOT NULL,
+  maker_id uuid NOT NULL,
+  checker_id uuid NOT NULL,
+  payee_id uuid NOT NULL,
+  CHECK (maker_id IS DISTINCT FROM checker_id AND maker_id IS DISTINCT FROM payee_id AND checker_id IS DISTINCT FROM payee_id)
+);
+CREATE TABLE test_008_phase1.write_off_approvals (
+  id uuid PRIMARY KEY,
+  write_off_id uuid NOT NULL,
+  maker_id uuid NOT NULL,
+  checker_id uuid NOT NULL,
+  affected_teacher_id uuid NOT NULL,
+  CHECK (maker_id IS DISTINCT FROM checker_id AND maker_id IS DISTINCT FROM affected_teacher_id AND checker_id IS DISTINCT FROM affected_teacher_id)
+);
 
 ALTER TABLE test_008_phase1.teacher_approvals ENABLE ROW LEVEL SECURITY;
 ALTER TABLE test_008_phase1.operator_capabilities ENABLE ROW LEVEL SECURITY;
@@ -45,6 +61,8 @@ ALTER TABLE test_008_phase1.courses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE test_008_phase1.lessons ENABLE ROW LEVEL SECURITY;
 ALTER TABLE test_008_phase1.course_assets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE test_008_phase1.audit_log ENABLE ROW LEVEL SECURITY;
+ALTER TABLE test_008_phase1.payout_approvals ENABLE ROW LEVEL SECURITY;
+ALTER TABLE test_008_phase1.write_off_approvals ENABLE ROW LEVEL SECURITY;
 
 GRANT USAGE ON SCHEMA test_008_phase1 TO anon, authenticated, service_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA test_008_phase1 TO anon, authenticated;
@@ -56,7 +74,9 @@ VALUES
   ('08000000-0000-4000-8000-000000000004', '08000000-0000-4000-8000-000000000002', 'pending'),
   ('08000000-0000-4000-8000-000000000002', '08000000-0000-4000-8000-000000000003', 'pending');
 INSERT INTO test_008_phase1.operator_capabilities (user_id)
-VALUES ('08000000-0000-4000-8000-000000000002');
+VALUES
+  ('08000000-0000-4000-8000-000000000002'),
+  ('08000000-0000-4000-8000-000000000004');
 INSERT INTO test_008_phase1.courses (id, owner_id, title, status)
 VALUES
   ('08000000-0000-4000-8000-000000000011', '08000000-0000-4000-8000-000000000001', 'Owner draft', 'draft'),
@@ -73,7 +93,7 @@ DECLARE
   policy_count integer;
 BEGIN
   SELECT count(*) INTO missing_count
-  FROM unnest(ARRAY['teacher_approvals','operator_capabilities','courses','lessons','course_assets','audit_log']) AS expected(table_name)
+  FROM unnest(ARRAY['teacher_approvals','operator_capabilities','courses','lessons','course_assets','audit_log','payout_approvals','write_off_approvals']) AS expected(table_name)
   WHERE to_regclass('test_008_phase1.' || expected.table_name) IS NULL;
   SELECT count(*) INTO rls_off_count
   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -82,5 +102,5 @@ BEGIN
   IF missing_count <> 0 THEN RAISE EXCEPTION 'TEST_FIXTURE_MISSING_RELATION count=%', missing_count; END IF;
   IF rls_off_count <> 0 THEN RAISE EXCEPTION 'TEST_FIXTURE_RLS_DISABLED count=%', rls_off_count; END IF;
   IF policy_count <> 0 THEN RAISE EXCEPTION 'TEST_FIXTURE_HAS_POLICIES count=%', policy_count; END IF;
-  RAISE NOTICE 'TEST_FIXTURE_READY|tables=6|rls=enabled|policies=0';
+  RAISE NOTICE 'TEST_FIXTURE_READY|tables=8|rls=enabled|policies=0';
 END $$;

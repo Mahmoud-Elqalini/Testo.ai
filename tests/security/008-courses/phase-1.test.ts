@@ -24,8 +24,8 @@ async function main() {
   const result = docker(['exec', '-i', container, 'psql', '-U', 'postgres', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-t', '-A'], sql)
   const output = `${result.stdout}${result.stderr}`
   if (result.status !== 0) throw new Error(output || `psql exited ${result.status}`)
-  if (!output.includes('TEST_FIXTURE_READY|tables=6|rls=enabled|policies=0')) {
-    throw new Error(`Fixture preflight did not confirm six present RLS tables with no policies.\n${output}`)
+  if (!output.includes('TEST_FIXTURE_READY|tables=8|rls=enabled|policies=0')) {
+    throw new Error(`Fixture preflight did not confirm eight present RLS tables with no policies.\n${output}`)
   }
 
   const cases = [...output.matchAll(/CASE_RESULT\|([^|]+)\|(PASS|FAIL)\|([^\r\n]+)/g)].map((match) => ({
@@ -33,7 +33,7 @@ async function main() {
     status: match[2],
     detail: match[3],
   }))
-  if (cases.length !== 16) throw new Error(`Expected 16 parsed RLS cases, received ${cases.length}.\n${output}`)
+  if (cases.length !== 26) throw new Error(`Expected 26 parsed RLS cases, received ${cases.length}.\n${output}`)
 
   const failed = cases.filter((item) => item.status === 'FAIL')
   console.log(JSON.stringify({
