@@ -29,7 +29,7 @@ Tasks are grouped by delivery phase. Every logic/security implementation task na
 - [ ] T004 [P] Add R2 upload/read grant tests for owner allow, non-owner deny, presigned direct upload, 50 MB configurable default, and `download_allowed` enforcement in `tests/unit/services/course-material-storage.test.ts`. Verify CORS and Workers request-size limits in Phase 1. Do not query enrollment state in Phase 1.
   - [x] RED tests added for owner/non-owner, presigned R2 upload, 50 MB limit, and `download_allowed`.
   - [ ] Verify CORS and Workers request-size limits before completing T004.
-- [x] T005 Create test tables with RLS enabled and no policies (or use fixtures), run allow tests including T059 and T077 and confirm authorization failures; record intended red evidence. A missing-relation failure is invalid. Do not begin Phase 1 implementation until red evidence is recorded.
+- [x] T005 Create test tables with RLS enabled and no policies (or use fixtures), run allow tests including T059 and T077 and confirm authorization failures; record intended red evidence. A missing-relation failure is invalid. Do not begin Phase 1 implementation until red evidence is recorded. Evidence: [Phase 1 RED run](evidence/phase-1-red.md).
 
 ### Implementation after red evidence
 
