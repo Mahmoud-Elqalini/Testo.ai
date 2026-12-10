@@ -146,3 +146,14 @@ Tests/config commit: `ebb303f` (`test: close 008 operator review gaps`). The run
 - `tests/security/008-courses/auth-email-delivery.test.ts` — 5: SMTP is commented out, confirmation is `false`, and three email boundary stubs throw `Error: not implemented` (two passing config guards).
 
 The stable-code mismatch in the six new service cases displays the received `Error: not implemented`; no TypeError, worker timeout, missing relation, syntax/import error, or mock error occurred in the recorded run. No source implementation, real migration, RLS policy, or `supabase/config.toml` edit was made.
+
+## Review fixes 2 — 2026-12-10
+
+Tests commit: `afa8d3b` (`test: correct 008 maker-checker cases`). The creator fixtures now set session user equal to `created_by`; payee/affected-teacher fixtures also grant that session user operator capability so the maker-checker rule is the only applicable rejection. Added independent-operator positive cases for both approval services.
+
+- Nine Phase 1 files across the two Vitest invocations: **81 failed, 5 passed (86 total)**. Main unit-project run: **76 failed, 3 passed** across eight files; `operator-service.test.ts`: **14 failed, 1 guard passed**. Email script: **5 failed, 2 passed**. All new/changed service failures show `Error: not implemented` or the soft assertion `expected Error: not implemented to match object`; no TypeError or harness error.
+- `npx vitest run --configLoader native --environment=node --maxWorkers=1 --fileParallelism=false --pool=forks tests/unit/services/course-authoring.test.ts tests/unit/services/course-eligibility.test.ts tests/unit/services/course-material-storage.test.ts tests/unit/services/course-cover-publish.test.ts tests/unit/services/under-15-account.test.ts tests/unit/lib/course-markdown.test.ts tests/unit/lib/operator-approval-policy.test.ts tests/unit/services/operator-service.test.ts tests/security/008-courses/auth-email-delivery.test.ts` — 76 failed, 3 passed.
+- `npm run test:security:008:email` — 5 failed, 2 passed.
+- `npm run typecheck:tests` — passed, exit code 0.
+- `npx eslint tests/unit/services/operator-service.test.ts tests/unit/lib/operator-approval-policy.test.ts tests/security/008-courses/auth-email-delivery.test.ts vitest.security.config.mts` — passed, exit code 0.
+- `git diff --check` — passed, exit code 0.
