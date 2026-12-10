@@ -119,3 +119,30 @@ Across the nine Vitest files, **67 failed and 5 passed (72 total)**. All 62 fail
 - `tests/security/008-courses/auth-email-delivery.test.ts` — 5: SMTP config assertion fails because `[auth.email.smtp]` is commented out; confirmation assertion fails because `enable_confirmations=false`; the three remaining failures are `Error: not implemented` in the email-readiness, monitoring, and live-signup stubs. The two passing config guards are not red evidence.
 
 The six expected-red SQL authorization allow paths were applicant approval read, owner draft read, owner lesson read, owner private asset metadata read, operator review of another applicant, and backup-operator review-queue read. All failed because the fixture intentionally has no RLS policies. The other 20 denial and service-role cases passed. No TypeError, missing relation, syntax/import error, or mock error occurred.
+
+## Review fixes — 2026-12-10
+
+Tests/config commit: `ebb303f` (`test: close 008 operator review gaps`). The run below covered all nine Phase 1 test files across the main Vitest projects and the dedicated email script. **79 failed and 5 passed (84 total)**. The eight unit files reported 74 failed and 3 passed; the email file reported 5 failed and 2 passed. Passing checks are guards, not red evidence.
+
+### Exact commands and results
+
+- `npx vitest run --configLoader native --environment=node --maxWorkers=1 --fileParallelism=false --pool=forks tests/unit/services/course-authoring.test.ts tests/unit/services/course-eligibility.test.ts tests/unit/services/course-material-storage.test.ts tests/unit/services/course-cover-publish.test.ts tests/unit/services/under-15-account.test.ts tests/unit/lib/course-markdown.test.ts tests/unit/lib/operator-approval-policy.test.ts tests/unit/services/operator-service.test.ts tests/security/008-courses/auth-email-delivery.test.ts` — **74 failed, 3 passed** across the eight files selected by the existing mocked/live projects. The security email file is run by the dedicated script because it is outside those projects.
+- `npm run test:security:008:email` — **5 failed, 2 passed**. Two failures confirm the intentionally unmet SMTP and confirmation settings in `supabase/config.toml`; three fail at email stubs with `Error: not implemented`.
+- `npm run typecheck:tests` — passed, exit code 0.
+- `npx eslint tests/unit/services/operator-service.test.ts tests/unit/lib/operator-approval-policy.test.ts tests/security/008-courses/auth-email-delivery.test.ts vitest.security.config.mts` — passed, exit code 0.
+- `npm run test:security:008:phase-1` — passed, exit code 0; 26 SQL cases, 20 passing and 6 expected-red authorization allow paths. Fixture preflight confirmed RLS enabled, zero policies; transaction rolled back.
+- `git diff --check` — passed, exit code 0.
+
+### Failing tests by file
+
+- `tests/unit/services/course-authoring.test.ts` — 11, `Error: not implemented`.
+- `tests/unit/services/course-eligibility.test.ts` — 14, `Error: not implemented` (one passing guard).
+- `tests/unit/services/course-material-storage.test.ts` — 4, `Error: not implemented`.
+- `tests/unit/services/course-cover-publish.test.ts` — 4, `Error: not implemented`.
+- `tests/unit/services/under-15-account.test.ts` — 6, `Error: not implemented` (one passing guard).
+- `tests/unit/lib/course-markdown.test.ts` — 3, `Error: not implemented`.
+- `tests/unit/lib/operator-approval-policy.test.ts` — 20, `Error: not implemented`, including all five non-operator cases.
+- `tests/unit/services/operator-service.test.ts` — 12. The six new payout/write-off cases receive `Error: not implemented` where the expected stable code is asserted; each no-update assertion passed. Other service failures are `Error: not implemented`; the source scan passed as a guard.
+- `tests/security/008-courses/auth-email-delivery.test.ts` — 5: SMTP is commented out, confirmation is `false`, and three email boundary stubs throw `Error: not implemented` (two passing config guards).
+
+The stable-code mismatch in the six new service cases displays the received `Error: not implemented`; no TypeError, worker timeout, missing relation, syntax/import error, or mock error occurred in the recorded run. No source implementation, real migration, RLS policy, or `supabase/config.toml` edit was made.
