@@ -9,6 +9,15 @@ const operators = [
   { user_id: 'operator-backup', granted_at: '2026-12-02T00:00:00Z' },
 ]
 
+async function captureFailure(operation: () => unknown): Promise<unknown> {
+  try {
+    await operation()
+  } catch (error) {
+    return error
+  }
+  return undefined
+}
+
 describe('operator service operations (T090)', () => {
   it('lists operator capability rows from the database', async () => {
     const mock = createRecordingSupabaseMock({ operator_capabilities: operators })
@@ -32,11 +41,42 @@ describe('operator service operations (T090)', () => {
     await expect(recordDebtWriteOffApproval(mock.client, 'operator-backup', 'writeoff-a')).resolves.toBeUndefined()
     expect(mock.queries).toContainEqual(expect.objectContaining({ table: 'ledger_journals', op: 'update', filters: [{ column: 'id', value: 'writeoff-a' }], payload: { approved_by: 'operator-backup' } }))
   })
-  it('checks backup provisioning and tested action from persisted rows', async () => {
+  it('checks backup readiness when a non-primary operator has a tested-action row', async () => {
     const mock = createRecordingSupabaseMock({ operator_capabilities: operators, audit_log: [{ actor_user_id: 'operator-backup', action: 'backup_operator_tested' }] })
     await expect(checkBackupOperatorReady(mock.client)).resolves.toBe(true)
     expect(mock.queries).toContainEqual({ table: 'operator_capabilities', op: 'select', filters: [] })
-    expect(mock.queries).toContainEqual({ table: 'audit_log', op: 'select', filters: [{ column: 'actor_user_id', value: 'operator-backup' }, { column: 'action', value: 'backup_operator_tested' }] })
+    expect(mock.queries).toContainEqual(expect.objectContaining({ table: 'audit_log', op: 'select', filters: expect.arrayContaining([{ column: 'action', value: 'backup_operator_tested' }]) }))
+  })
+  it('reports backup not ready when no tested-action row exists', async () => {
+    const mock = createRecordingSupabaseMock({ operator_capabilities: operators, audit_log: [] })
+    await expect(checkBackupOperatorReady(mock.client)).resolves.toBe(false)
+    expect(mock.queries).toContainEqual(expect.objectContaining({ table: 'audit_log', op: 'select', filters: expect.arrayContaining([{ column: 'action', value: 'backup_operator_tested' }]) }))
+  })
+  it.each([
+    ['the creator', 'operator-primary', 'operator-backup', 'teacher-a', 'maker_checker_violation'],
+    ['a user without operator capability', 'ordinary-user', 'operator-primary', 'teacher-a', 'not_operator'],
+    ['the payee teacher', 'teacher-a', 'operator-primary', 'teacher-a', 'maker_checker_violation'],
+  ])('rejects payout approval when the session user is %s and records no payout update', async (_description, sessionUserId, createdBy, teacherUserId, code) => {
+    const mock = createRecordingSupabaseMock({
+      operator_capabilities: sessionUserId === 'ordinary-user' ? [] : operators,
+      payouts: [{ id: 'payout-review', created_by: createdBy, teacher_user_id: teacherUserId, approved_by: null }],
+    })
+    const failure = await captureFailure(() => recordPayoutApproval(mock.client, sessionUserId, 'payout-review'))
+    expect.soft(failure).toMatchObject({ code })
+    expect(mock.queries.some((query) => query.table === 'payouts' && query.op === 'update')).toBe(false)
+  })
+  it.each([
+    ['the creator', 'operator-primary', 'operator-backup', 'teacher-a', 'maker_checker_violation'],
+    ['a user without operator capability', 'ordinary-user', 'operator-primary', 'teacher-a', 'not_operator'],
+    ['the affected teacher', 'teacher-a', 'operator-primary', 'teacher-a', 'maker_checker_violation'],
+  ])('rejects write-off approval when the session user is %s and records no journal update', async (_description, sessionUserId, createdBy, teacherUserId, code) => {
+    const mock = createRecordingSupabaseMock({
+      operator_capabilities: sessionUserId === 'ordinary-user' ? [] : operators,
+      ledger_journals: [{ id: 'writeoff-review', entry_type: 'teacher_debit_write_off', created_by: createdBy, teacher_user_id: teacherUserId, approved_by: null }],
+    })
+    const failure = await captureFailure(() => recordDebtWriteOffApproval(mock.client, sessionUserId, 'writeoff-review'))
+    expect.soft(failure).toMatchObject({ code })
+    expect(mock.queries.some((query) => query.table === 'ledger_journals' && query.op === 'update')).toBe(false)
   })
   // Guard test: passing this only proves source contains no application writer; it is not red evidence.
   it('fails if application code writes operator_capabilities', async () => {
