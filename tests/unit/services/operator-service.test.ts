@@ -41,6 +41,18 @@ describe('operator service operations (T090)', () => {
     await expect(recordDebtWriteOffApproval(mock.client, 'operator-backup', 'writeoff-a')).resolves.toBeUndefined()
     expect(mock.queries).toContainEqual(expect.objectContaining({ table: 'ledger_journals', op: 'update', filters: [{ column: 'id', value: 'writeoff-a' }], payload: { approved_by: 'operator-backup' } }))
   })
+  it('records exactly one payout checker update for an independent operator', async () => {
+    const mock = createRecordingSupabaseMock({ operator_capabilities: operators, payouts: [{ id: 'payout-independent', teacher_user_id: 'teacher-a', created_by: 'operator-primary', approved_by: null }] })
+    await expect(recordPayoutApproval(mock.client, 'operator-backup', 'payout-independent')).resolves.toBeUndefined()
+    expect(mock.queries.filter((query) => query.table === 'payouts' && query.op === 'update')).toHaveLength(1)
+    expect(mock.queries).toContainEqual(expect.objectContaining({ table: 'payouts', op: 'update', filters: [{ column: 'id', value: 'payout-independent' }], payload: { approved_by: 'operator-backup' } }))
+  })
+  it('records exactly one write-off checker update for an independent operator', async () => {
+    const mock = createRecordingSupabaseMock({ operator_capabilities: operators, ledger_journals: [{ id: 'writeoff-independent', entry_type: 'teacher_debit_write_off', teacher_user_id: 'teacher-a', created_by: 'operator-primary', approved_by: null }] })
+    await expect(recordDebtWriteOffApproval(mock.client, 'operator-backup', 'writeoff-independent')).resolves.toBeUndefined()
+    expect(mock.queries.filter((query) => query.table === 'ledger_journals' && query.op === 'update')).toHaveLength(1)
+    expect(mock.queries).toContainEqual(expect.objectContaining({ table: 'ledger_journals', op: 'update', filters: [{ column: 'id', value: 'writeoff-independent' }], payload: { approved_by: 'operator-backup' } }))
+  })
   it('checks backup readiness when a non-primary operator has a tested-action row', async () => {
     const mock = createRecordingSupabaseMock({ operator_capabilities: operators, audit_log: [{ actor_user_id: 'operator-backup', action: 'backup_operator_tested' }] })
     await expect(checkBackupOperatorReady(mock.client)).resolves.toBe(true)
@@ -53,12 +65,12 @@ describe('operator service operations (T090)', () => {
     expect(mock.queries).toContainEqual(expect.objectContaining({ table: 'audit_log', op: 'select', filters: expect.arrayContaining([{ column: 'action', value: 'backup_operator_tested' }]) }))
   })
   it.each([
-    ['the creator', 'operator-primary', 'operator-backup', 'teacher-a', 'maker_checker_violation'],
+    ['the creator', 'operator-primary', 'operator-primary', 'teacher-a', 'maker_checker_violation'],
     ['a user without operator capability', 'ordinary-user', 'operator-primary', 'teacher-a', 'not_operator'],
     ['the payee teacher', 'teacher-a', 'operator-primary', 'teacher-a', 'maker_checker_violation'],
   ])('rejects payout approval when the session user is %s and records no payout update', async (_description, sessionUserId, createdBy, teacherUserId, code) => {
     const mock = createRecordingSupabaseMock({
-      operator_capabilities: sessionUserId === 'ordinary-user' ? [] : operators,
+      operator_capabilities: sessionUserId === 'ordinary-user' ? [] : sessionUserId === 'teacher-a' ? [...operators, { user_id: 'teacher-a', granted_at: '2026-12-03T00:00:00Z' }] : operators,
       payouts: [{ id: 'payout-review', created_by: createdBy, teacher_user_id: teacherUserId, approved_by: null }],
     })
     const failure = await captureFailure(() => recordPayoutApproval(mock.client, sessionUserId, 'payout-review'))
@@ -66,12 +78,12 @@ describe('operator service operations (T090)', () => {
     expect(mock.queries.some((query) => query.table === 'payouts' && query.op === 'update')).toBe(false)
   })
   it.each([
-    ['the creator', 'operator-primary', 'operator-backup', 'teacher-a', 'maker_checker_violation'],
+    ['the creator', 'operator-primary', 'operator-primary', 'teacher-a', 'maker_checker_violation'],
     ['a user without operator capability', 'ordinary-user', 'operator-primary', 'teacher-a', 'not_operator'],
     ['the affected teacher', 'teacher-a', 'operator-primary', 'teacher-a', 'maker_checker_violation'],
   ])('rejects write-off approval when the session user is %s and records no journal update', async (_description, sessionUserId, createdBy, teacherUserId, code) => {
     const mock = createRecordingSupabaseMock({
-      operator_capabilities: sessionUserId === 'ordinary-user' ? [] : operators,
+      operator_capabilities: sessionUserId === 'ordinary-user' ? [] : sessionUserId === 'teacher-a' ? [...operators, { user_id: 'teacher-a', granted_at: '2026-12-03T00:00:00Z' }] : operators,
       ledger_journals: [{ id: 'writeoff-review', entry_type: 'teacher_debit_write_off', created_by: createdBy, teacher_user_id: teacherUserId, approved_by: null }],
     })
     const failure = await captureFailure(() => recordDebtWriteOffApproval(mock.client, sessionUserId, 'writeoff-review'))
