@@ -90,3 +90,32 @@ Expected-red allow paths (all five): applicant reads own approval; owner reads o
 
 - T004 remains open: R2 CORS and Workers request-size limits have not been verified.
 - No Phase 1 feature implementation, real migration, or policy was added by this evidence change.
+
+## T090/T091 — 2026-12-10
+
+Test and stub commit: `481b98a` (`test: add 008 operator and email RED coverage`). No feature implementation, real migration, or RLS policy was added. Operator approval policy/service and email-delivery service files contain only `not implemented` stubs. The RLS fixture is test-only, has RLS enabled with zero policies, and its transaction rolls back.
+
+### Commands and results
+
+- `npx vitest run --configLoader native --environment=node tests/unit/services/course-authoring.test.ts tests/unit/services/course-eligibility.test.ts tests/unit/services/course-material-storage.test.ts tests/unit/services/course-cover-publish.test.ts tests/unit/services/under-15-account.test.ts tests/unit/lib/course-markdown.test.ts tests/unit/lib/operator-approval-policy.test.ts tests/unit/services/operator-service.test.ts tests/security/008-courses/auth-email-delivery.test.ts` — Vitest ran the eight files under its configured projects; **62 failed, 3 passed**. The security-path email file is excluded by the repository Vitest project configuration and was run separately below.
+- `npx vitest run --configLoader native --config vitest.email-temp.config.mts` — **5 failed, 2 passed** in `tests/security/008-courses/auth-email-delivery.test.ts`. The temporary one-file Vitest config was removed after the run.
+- `npm run typecheck:tests` — passed, exit code 0.
+- `npx eslint tests/unit/lib/operator-approval-policy.test.ts tests/unit/services/operator-service.test.ts tests/security/008-courses/auth-email-delivery.test.ts src/lib/courses/policy/operator-approval.ts src/lib/services/operator-service.ts src/lib/services/auth-email-delivery-service.ts` — passed, exit code 0; 18 unused-parameter warnings in the throw-only stubs.
+- `npm run test:security:008:phase-1` — passed, exit code 0; **26 cases: 20 passing denial/service-role cases and 6 expected-red allow paths**. Fixture preflight confirmed eight RLS-enabled tables with zero policies, and the test transaction rolled back.
+- `git diff --check` — passed, exit code 0.
+
+Across the nine Vitest files, **67 failed and 5 passed (72 total)**. All 62 failures from the eight configured unit files are explicit `Error: not implemented` failures. The 5 email-delivery failures are: two expected configuration failures because `[auth.email.smtp]` is commented out and `enable_confirmations` is `false` in `supabase/config.toml`, plus three explicit `Error: not implemented` failures for domain readiness, delivery-failure monitoring, and the live-signup gate. The five passing guard tests (one each in course eligibility, under-15 account, operator service; two in email delivery) are configuration/source guards and are not red evidence.
+
+### Failing tests by file
+
+- `tests/unit/services/course-authoring.test.ts` — 11; `Error: not implemented` in course authoring service/policy stubs.
+- `tests/unit/services/course-eligibility.test.ts` — 14; `Error: not implemented` in eligibility policy/service stubs. One passing source guard is not red evidence.
+- `tests/unit/services/course-material-storage.test.ts` — 4; `Error: not implemented` in material-storage policy/service stubs.
+- `tests/unit/services/course-cover-publish.test.ts` — 4; `Error: not implemented` in cover policy/service stubs.
+- `tests/unit/services/under-15-account.test.ts` — 6; `Error: not implemented` in alias/activation policy/service stubs. One passing provider-support guard is not red evidence.
+- `tests/unit/lib/course-markdown.test.ts` — 3; `Error: not implemented` in the Markdown policy stub.
+- `tests/unit/lib/operator-approval-policy.test.ts` — 15; `Error: not implemented` in operator policy stubs.
+- `tests/unit/services/operator-service.test.ts` — 5; `Error: not implemented` in operator service stubs. Its passing operator-capability source scan is a guard, not red evidence.
+- `tests/security/008-courses/auth-email-delivery.test.ts` — 5: SMTP config assertion fails because `[auth.email.smtp]` is commented out; confirmation assertion fails because `enable_confirmations=false`; the three remaining failures are `Error: not implemented` in the email-readiness, monitoring, and live-signup stubs. The two passing config guards are not red evidence.
+
+The six expected-red SQL authorization allow paths were applicant approval read, owner draft read, owner lesson read, owner private asset metadata read, operator review of another applicant, and backup-operator review-queue read. All failed because the fixture intentionally has no RLS policies. The other 20 denial and service-role cases passed. No TypeError, missing relation, syntax/import error, or mock error occurred.
