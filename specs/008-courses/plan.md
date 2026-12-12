@@ -23,6 +23,13 @@ Teacher plans are fixed in the first release: Free 0 EGP/month, max 3 paid cours
 
 **Storage**: PostgreSQL for relationships, private date of birth, payments, plans, configuration, email outbox, course questions, and append-only ledger. Materials use private R2 with presigned direct uploads; videos use Bunny direct upload.
 
+### Course-material R2 flow
+
+- Keep R2 access in server-only modules and use the lightweight `aws4fetch` SigV4 signer, which relies on Web Crypto and Fetch rather than Node-only APIs. Use the endpoint `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com`, S3 service, and region `auto`; fail closed with a clear missing-variable error for `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, or `R2_BUCKET_NAME`. Configure them as server-side secrets on Vercel and the Cloudflare Worker. The Worker currently enables `nodejs_compat` and uses server `process.env` bindings; the signer itself does not depend on that compatibility layer.
+- The authenticated server derives the caller from Supabase, then checks approval, course ownership, enrollment expiry, operator capability, and `download_allowed` from database rows. PUT/GET URLs expire at 300 seconds or sooner. PUT signs Content-Type and Content-Length; completion HEAD-checks the stored size and MIME type before `Course Asset.state` becomes `ready`.
+- Delete first records `delete_pending`, then sends an idempotent signed DELETE; 404 is success. Provider or database finalization failures retain the retryable state and log only the asset ID and failure class, never keys or credentials. Phase 1 CORS, Workers request-size limits, and actual deployed Worker execution remain verification work under T004/T011.
+- This follows Cloudflare's [Workers presigned URL example](https://developers.cloudflare.com/r2/examples/aws/aws4fetch/) and private [presigned URL guidance](https://developers.cloudflare.com/r2/api/s3/presigned-urls/). Local `.dev.vars*` and `.wrangler/` state stays ignored; `.env.example` lists variable names only.
+
 **Testing**: SQL authorization/invariant probes, Vitest service/component tests, local Supabase integration, Paymob test-account callback/reconciliation tests, provider contract tests, and bilingual responsive visual review.
 
 **Target Platform**: Responsive web app; protected video playback on supported desktop/mobile browsers.

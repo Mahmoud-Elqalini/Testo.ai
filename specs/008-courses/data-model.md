@@ -40,7 +40,7 @@ Identity FK is `auth.users.id`. No fixed account role is introduced. Add a priva
 | `key text`, `value jsonb` | `key` unique; index on key | Operator-only reads/writes; public projections are explicitly allow-listed | Versioned change captured in Audit Record |
 | `updated_at timestamptz`, `updated_by uuid` | FK → auth user | Server-only mutation | Operator changes value; value bounds/configured status require validation |
 
-Configuration stores operator-configurable settings and pilot defaults: `refund_review_buffer` = 2 days; `payment_fulfillment_retry_limit` = 3; `refund_command_retry_limit` = 3; `video_upload_attempt_limit` = 20 upload sessions per teacher per day; `max_concurrent_video_processing` = 3; `upload_session_ttl` = 6 hours and MUST equal Bunny `AuthorizationExpire`; `payout_daily_cap_piasters` = 2,000,000; `teacher_debit_reserve_cap_piasters` = 200,000; material/video upload maxima = 50 MB/2 GB; monthly payout schedule and minimum = monthly/200 EGP; and gateway fee rate/fixed fee. Payments are OFF until live gates pass, uploads are ON, and payouts are OFF until the first payout is approved by two operators. Plan video-hour caps live only on Plan and are stored as seconds.
+Configuration stores operator-configurable settings and pilot defaults: `refund_review_buffer` = 2 days; `payment_fulfillment_retry_limit` = 3; `refund_command_retry_limit` = 3; `video_upload_attempt_limit` = 20 upload sessions per teacher per day; `max_concurrent_video_processing` = 3; `upload_session_ttl` = 6 hours and MUST equal Bunny `AuthorizationExpire`; `payout_daily_cap_piasters` = 2,000,000; `teacher_debit_reserve_cap_piasters` = 200,000; `max_material_bytes` = 50 MB and video upload maximum = 2 GB; monthly payout schedule and minimum = monthly/200 EGP; and gateway fee rate/fixed fee. Payments are OFF until live gates pass, uploads are ON, and payouts are OFF until the first payout is approved by two operators. Plan video-hour caps live only on Plan and are stored as seconds.
 
 ### Guardian-Learner Link
 
@@ -110,12 +110,13 @@ Lesson-to-video is represented only by `course_assets.lesson_id`; do not store a
 
 | Column | Keys / constraints / index | RLS summary | States / transitions |
 |---|---|---|---|
-| `id uuid` | PK | Owner; active learner only for allowed downloadable material; operator moderation; sanitized public cover derivative only | Uploading → ready/failed → deleted |
+| `id uuid` | PK | Owner; active non-expired learner only; operator moderation; sanitized public cover derivative only | Uploading → ready/failed → delete_pending → deleted |
 | `course_id uuid`, `lesson_id uuid?` | FKs → Course/Lesson; indexed; lesson must belong to course; partial unique index on `lesson_id` for video assets if one video per lesson | Same | Required course scope |
 | `kind text` | Original cover/public cover derivative/material/video; check constraint | Original covers/material/video private; only sanitized published derivative public | Purpose is fixed at creation |
 | `storage_provider text`, `provider_object_key text`, `derived_from_asset_id uuid?` | Private mapping; provider/key unique as applicable; derivative FK to source asset | Private mapping never exposed as authorization input; public derivative uses allow-listed public projection | Materials use presigned direct-to-R2; video uses Bunny direct upload; sanitized derivative created on publish |
+| `original_file_name text?`, `content_type text?`, `size_bytes bigint?` | Material requires bounded non-empty original name, allow-listed PDF/raster image type, and positive size at or below configured maximum; original name is metadata only and never part of object key | Private metadata; never included in public projection | Verified against R2 object metadata before `ready` |
 | `download_allowed boolean`, `created_by uuid` | Creator FK; server attribution | Download setting enforced server-side | Owner-controlled setting |
-| `state text`, `created_at`, `updated_at timestamptz` | Sole lifecycle CHECK: uploading, processing, ready, failed, rejected_over_limit, delete_pending, deleted; index by course/state | Access only when ready | Provider metadata never duplicates this state; every delete reason transitions to delete_pending then deleted; over-limit rejection keeps lesson not publish-ready |
+| `state text`, `created_at`, `updated_at timestamptz` | Sole lifecycle CHECK: uploading, processing, ready, failed, rejected_over_limit, delete_pending, deleted; index by course/state | Access only when ready | Provider metadata never duplicates this state; failed object deletion/finalization remains `delete_pending` for retry; over-limit rejection keeps lesson not publish-ready |
 
 ### Video Metadata (spec entity “Video Asset”)
 

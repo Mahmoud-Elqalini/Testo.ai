@@ -26,6 +26,7 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: {
         '@': path.resolve(process.cwd(), 'src'),
+        'server-only': path.resolve(process.cwd(), 'tests/unit/server-only-empty.ts'),
         'jsr:@supabase/supabase-js@2': path.resolve(process.cwd(), 'tests/unit/edge-functions/supabase-js-mock.ts'),
       },
     },
