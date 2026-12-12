@@ -29,6 +29,7 @@ Tasks are grouped by delivery phase. Every logic/security implementation task na
 - [ ] T004 [P] Add R2 upload/read grant tests for owner allow, non-owner deny, presigned direct upload, 50 MB configurable default, and `download_allowed` enforcement in `tests/unit/services/course-material-storage.test.ts`. Verify CORS and Workers request-size limits in Phase 1. Do not query enrollment state in Phase 1.
   - [x] RED tests added for owner/non-owner, presigned R2 upload, 50 MB limit, and `download_allowed`.
   - [ ] Verify a real R2 CORS preflight from the deployed site origin and record the allowed PUT headers/method. Confirm direct file bytes go to R2; only JSON metadata requests reach the Worker, and record the configured Worker request-body limit before completing T004.
+- [ ] T109 [P] Add a scheduler contract test that stale material cleanup is invoked periodically and records retryable outcomes without exposing R2 object keys.
 - [x] T005 Create test tables with RLS enabled and no policies (or use fixtures), run allow tests including T059 and T077 and confirm authorization failures; record intended red evidence. A missing-relation failure is invalid. Do not begin Phase 1 implementation until red evidence is recorded. Evidence: [Phase 1 RED run](evidence/phase-1-red.md).
 
 ### Implementation after red evidence
@@ -41,6 +42,7 @@ Tasks are grouped by delivery phase. Every logic/security implementation task na
 - [ ] T092 Provision the tested backup operator and configure/test custom SMTP before enabling live signup after T090/T091 intended failures are observed; keep live signup disabled on delivery failure.
 - [ ] T010 Implement presigned direct-to-R2 material upload, server-generated keys, approved-owner checks, R2 object verification, owner/operator access, inline-only URLs when downloads are disabled, and retry-safe deletion after tests; signed URLs expire within five minutes. Service/unit coverage exists in `tests/unit/services/course-material-storage.test.ts` and `tests/unit/lib/r2-storage.test.ts`, but the real authenticated database access path remains unverified until T007.
   - [ ] Integration test the owner/operator upload and read paths against local Supabase using a real authenticated user after T007; do not use a service-role client in the routes.
+- [ ] T110 Schedule periodic invocation of `cleanupStaleMaterialUploads` using the approved server-side job mechanism after T109's intended failure and T007's restricted database access path are in place; do not add a public cleanup route.
 - [ ] T011 Add integration coverage and evidence for R2 retries, CORS/Workers size limits, concurrent asset updates/deletes, missing R2 objects, and failed/interrupted uploads. New unit cases cover signing failure, absent object, oversized-object cleanup, deletion retry, and concurrent repeat-delete in `tests/unit/services/course-material-storage.test.ts`; run them before marking complete. Still capture live CORS/Worker-limit evidence and verify behavior against the Phase 1 schema/runtime before closing this task.
 - [ ] T012 Review screen states and visual regression in English/LTR, Arabic/RTL, light/dark, desktop/mobile; verify Manjam design tokens, focus, keyboard, and no dead controls.
 - [ ] T013 Re-run phase-1 security tests and confirm unauthorized cases deny; inspect RLS, grants, and server-only secrets; record deploy evidence. Real learner signup remains gated on legal review of age/consent evidence.
@@ -232,7 +234,7 @@ Tasks are grouped by delivery phase. Every logic/security implementation task na
 | FR-019 | T042, T043, T046, T047, T105 |
 | FR-020 | T012, T024, T040, T051, T104, T105 |
 | FR-021 | T014, T018, T019 |
-| FR-022 | T004, T010, T011, T018, T019, T107, T108 |
+| FR-022 | T004, T010, T011, T018, T019, T107, T108, T109, T110 |
 | FR-023 | T006, T007, T029, T034 |
 | FR-024 | T002, T064, T079, T080 |
 | FR-025 | T059, T060, T077 |
@@ -246,4 +248,4 @@ Tasks are grouped by delivery phase. Every logic/security implementation task na
 
 ## Added-task phase and traceability updates
 
-T090–T091 are Phase 1 tests; T092 implements them; T106 is the Phase 1 legal release gate. T093–T095 and T103–T104 are Phase 2 tests; T096 implements T093–T095, T021 implements T103, and T022 implements T104. T097–T099 are Phase 3a tests; T100–T101 implement them. T102 is a Phase 3b test implemented by T037, T038, and T073. T098 is implemented by T032/T034's enrollment constraints and activation behavior. T107 tests learner material access and T108 implements it after enrollment exists. T105 is a Phase 4 test implemented by T050. These tests must show intended red results before their linked implementations.
+T090–T091 are Phase 1 tests; T092 implements them; T106 is the Phase 1 legal release gate. T093–T095 and T103–T104 are Phase 2 tests; T096 implements T093–T095, T021 implements T103, and T022 implements T104. T097–T099 are Phase 3a tests; T100–T101 implement them. T102 is a Phase 3b test implemented by T037, T038, and T073. T098 is implemented by T032/T034's enrollment constraints and activation behavior. T107 tests learner material access and T108 implements it after enrollment exists. T109 tests stale-material cleanup scheduling and T110 implements it. T105 is a Phase 4 test implemented by T050. These tests must show intended red results before their linked implementations.

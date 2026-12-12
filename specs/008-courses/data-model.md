@@ -110,7 +110,7 @@ Lesson-to-video is represented only by `course_assets.lesson_id`; do not store a
 
 | Column | Keys / constraints / index | RLS summary | States / transitions |
 |---|---|---|---|
-| `id uuid` | PK | Owner; active non-expired learner only; operator moderation; sanitized public cover derivative only | Uploading → ready/failed → delete_pending → deleted |
+| `id uuid` | PK | Phase 1: owner/operator; Phase 3a adds learners only after current enrollment authorization exists; operator moderation; sanitized published cover derivative only | Uploading → ready/failed → delete_pending → deleted |
 | `course_id uuid`, `lesson_id uuid?` | FKs → Course/Lesson; indexed; lesson must belong to course; partial unique index on `lesson_id` for video assets if one video per lesson | Same | Required course scope |
 | `kind text` | Original cover/public cover derivative/material/video; check constraint | Original covers/material/video private; only sanitized published derivative public | Purpose is fixed at creation |
 | `storage_provider text`, `provider_object_key text`, `derived_from_asset_id uuid?` | Private mapping; provider/key unique as applicable; derivative FK to source asset | Private mapping never exposed as authorization input; public derivative uses allow-listed public projection | Materials use presigned direct-to-R2; video uses Bunny direct upload; sanitized derivative created on publish |
