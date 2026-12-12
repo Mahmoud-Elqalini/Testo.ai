@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 export type MockQueryRecord = {
   table: string
   op: 'select' | 'insert' | 'update' | 'delete'
-  filters: Array<{ column: string; value: unknown }>
+  filters: Array<{ column: string; value: unknown; operator?: 'lt' | 'in' }>
   payload?: Record<string, unknown> | Array<Record<string, unknown>>
 }
 
@@ -31,6 +31,8 @@ export function createRecordingSupabaseMock(seed: Record<string, Array<Record<st
         update(value: Record<string, unknown>) { op = 'update'; payload = value; return query },
         delete() { op = 'delete'; return query },
         eq(column: string, value: unknown) { filters.push({ column, value }); return query },
+        lt(column: string, value: unknown) { filters.push({ column, value, operator: 'lt' }); return query },
+        in(column: string, value: unknown[]) { filters.push({ column, value, operator: 'in' }); return query },
         async maybeSingle() { const result = await execute(); return { data: result.data[0] ?? null, error: result.error } },
         async single() { const result = await execute(); return { data: result.data[0] ?? null, error: result.error } },
         then<TResult1 = { data: Array<Record<string, unknown>>; error: null }, TResult2 = never>(
@@ -41,7 +43,11 @@ export function createRecordingSupabaseMock(seed: Record<string, Array<Record<st
 
       async function execute() {
         queries.push({ table, op, filters: filters.map((filter) => ({ ...filter })), ...(payload === undefined ? {} : { payload: Array.isArray(payload) ? payload.map((row) => ({ ...row })) : { ...payload } }) })
-        const matches = (row: Record<string, unknown>) => filters.every(({ column, value }) => row[column] === value)
+        const matches = (row: Record<string, unknown>) => filters.every(({ column, value, operator }) => {
+          if (operator === 'lt') return String(row[column] ?? '') < String(value)
+          if (operator === 'in') return Array.isArray(value) && value.includes(row[column])
+          return row[column] === value
+        })
         if (op === 'insert') {
           const inserts = (Array.isArray(payload) ? payload : [payload ?? {}]).map((row) => ({ ...row, ...(!('id' in row) ? { id: `${table}-mock-${++generatedId}` } : {}) }))
           rows[table].push(...inserts)

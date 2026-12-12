@@ -8,7 +8,9 @@ export async function POST(_request: Request, context: { params: Promise<{ asset
     const { assetId } = await context.params
     return Response.json(await completeMaterialUpload(session.client, session.sessionUserId, assetId), { headers: { 'cache-control': 'no-store' } })
   } catch (error) {
-    const status = error instanceof CourseMaterialError ? error.code === 'not_course_owner' ? 403 : error.code === 'material_not_found' ? 404 : 400 : 500
+    const status = error instanceof CourseMaterialError
+      ? ['not_course_owner', 'teacher_not_approved', 'material_upload_not_allowed'].includes(error.code) || error.code.includes('denied') ? 403 : error.code === 'material_not_found' ? 404 : 400
+      : 500
     return Response.json({ error: error instanceof CourseMaterialError ? error.code : 'material_finalize_failed' }, { status, headers: { 'cache-control': 'no-store' } })
   }
 }

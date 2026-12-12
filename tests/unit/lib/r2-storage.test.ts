@@ -36,6 +36,24 @@ describe('private R2 signing', () => {
     expect(signedUrl).not.toContain(env.R2_SECRET_ACCESS_KEY)
   })
 
+  it('encodes Arabic attachment names and preserves spaces in RFC 5987 form', async () => {
+    const storage = createR2Storage({ env })
+    const { url: signedUrl } = await storage.presignGet({ key: 'file.pdf', contentType: 'application/pdf', contentDisposition: 'attachment', fileName: 'ملف دراسي.pdf' })
+    const disposition = new URL(signedUrl).searchParams.get('response-content-disposition')
+    expect(disposition).toContain('filename="___ _____.pdf"')
+    expect(disposition).toContain("filename*=UTF-8''%D9%85%D9%84%D9%81%20%D8%AF%D8%B1%D8%A7%D8%B3%D9%8A.pdf")
+  })
+
+  it('strips quotes, path separators, and header injection from attachment names', async () => {
+    const storage = createR2Storage({ env })
+    const { url: signedUrl } = await storage.presignGet({ key: 'file.pdf', contentType: 'application/pdf', contentDisposition: 'attachment', fileName: '../"report\\notes\r\nSet-Cookie: injected.pdf' })
+    const disposition = new URL(signedUrl).searchParams.get('response-content-disposition') ?? ''
+    expect(disposition).toContain('filename="..reportnotesSet-Cookie_ injected.pdf"')
+    expect(disposition).not.toMatch(/[\r\n/\\]/)
+    expect(disposition.match(/filename="([^"]*)"/)?.[1]).not.toContain('"')
+    expect(disposition).not.toContain('Set-Cookie: injected')
+  })
+
   it('rejects any signed URL TTL above five minutes', async () => {
     const storage = createR2Storage({ env })
     await expect(storage.presignGet({ key: 'key.pdf', contentType: 'application/pdf', contentDisposition: 'attachment', expiresInSeconds: 301 })).rejects.toThrow('between 1 and 300')

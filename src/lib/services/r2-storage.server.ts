@@ -6,7 +6,7 @@ export const R2_URL_TTL_SECONDS = 300
 export type R2ObjectMetadata = { contentType: string | null; contentLength: number | null }
 export type R2Storage = {
   presignPut(input: { key: string; contentType: string; contentLength: number; expiresInSeconds?: number }): Promise<{ url: string; headers: Record<string, string> }>
-  presignGet(input: { key: string; contentType: string; contentDisposition: 'inline' | 'attachment'; expiresInSeconds?: number }): Promise<{ url: string }>
+  presignGet(input: { key: string; contentType: string; contentDisposition: 'inline' | 'attachment'; fileName?: string; expiresInSeconds?: number }): Promise<{ url: string }>
   headObject(input: { key: string }): Promise<R2ObjectMetadata | null>
   deleteObject(input: { key: string }): Promise<void>
 }
@@ -30,6 +30,17 @@ function assertExpiry(seconds: number) {
   if (!Number.isInteger(seconds) || seconds < 1 || seconds > R2_URL_TTL_SECONDS) throw new Error('R2 signed URL expiry must be between 1 and 300 seconds')
 }
 
+function encodeRfc5987(value: string) {
+  return encodeURIComponent(value).replace(/[!'()*]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`)
+}
+
+function safeContentDisposition(disposition: 'inline' | 'attachment', fileName?: string) {
+  if (disposition === 'inline') return 'inline'
+  const safeName = (fileName ?? 'download').replace(/[\r\n"/\\]/g, '').replace(/[\u0000-\u001f\u007f]/g, '').trim() || 'download'
+  const asciiFallback = safeName.replace(/[^\x20-\x7e]/g, '_').replace(/[^a-zA-Z0-9._ -]/g, '_').trim() || 'download'
+  return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodeRfc5987(safeName)}`
+}
+
 export function createR2Storage(options: { env?: Record<string, string | undefined>; fetcher?: typeof fetch } = {}): R2Storage {
   const config = getR2Config(options.env)
   const aws = new AwsClient({ accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey, service: 's3', region: 'auto' })
@@ -47,12 +58,12 @@ export function createR2Storage(options: { env?: Record<string, string | undefin
       })
       return { url: request.url, headers: { 'content-type': contentType } }
     },
-    async presignGet({ key, contentType, contentDisposition, expiresInSeconds = R2_URL_TTL_SECONDS }) {
+    async presignGet({ key, contentType, contentDisposition, fileName, expiresInSeconds = R2_URL_TTL_SECONDS }) {
       assertExpiry(expiresInSeconds)
       const url = new URL(objectUrl(config, key))
       url.searchParams.set('X-Amz-Expires', String(expiresInSeconds))
       url.searchParams.set('response-content-type', contentType)
-      url.searchParams.set('response-content-disposition', contentDisposition)
+      url.searchParams.set('response-content-disposition', safeContentDisposition(contentDisposition, fileName))
       const request = await aws.sign(url, {
         method: 'GET',
         aws: { signQuery: true, allHeaders: true },

@@ -10,6 +10,7 @@ const mockedTests = [
   'tests/unit/services/dashboard.test.ts',
   'tests/unit/services/course-authoring.test.ts',
   'tests/unit/services/course-material-storage.test.ts',
+  'tests/unit/services/course-material-routes.test.ts',
   'tests/unit/services/course-eligibility.test.ts',
   'tests/unit/services/course-cover-publish.test.ts',
   'tests/unit/services/under-15-account.test.ts',

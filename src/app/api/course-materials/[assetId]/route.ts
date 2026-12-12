@@ -3,7 +3,9 @@ import { getCourseMaterialSession } from '@/lib/services/course-material-route-a
 
 function errorResponse(error: unknown, fallback: string) {
   const known = error instanceof CourseMaterialError
-  const status = known ? error.code.includes('denied') ? 403 : error.code === 'material_not_found' ? 404 : 400 : 500
+  const status = known
+    ? ['not_course_owner', 'teacher_not_approved', 'material_upload_not_allowed'].includes(error.code) || error.code.includes('denied') ? 403 : error.code === 'material_not_found' ? 404 : 400
+    : 500
   return Response.json({ error: known ? error.code : fallback }, { status, headers: { 'cache-control': 'no-store' } })
 }
 
